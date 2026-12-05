@@ -58,6 +58,12 @@ export const env = {
   sosExpandAfterSec: num("SOS_EXPAND_AFTER_SEC", 120),
   // A guardian whose area is older than this is treated as not nearby (the app refreshes it every 10 min).
   guardianAreaMaxAgeMin: num("GUARDIAN_AREA_MAX_AGE_MIN", 30),
+  // Pitch/demo only: lets the seeded fictional guardian answer SOS. Keep false once real women use the app,
+  // or her SOS screen would say "1 guardian notified" when no real person was told.
+  demoMode: process.env.DEMO_MODE === "true",
+  // A map report counts towards a zone only once the reporter's account is this old (stops one person
+  // creating 3 fresh anonymous accounts to invent a zone).
+  zoneMinAccountAgeH: num("ZONE_MIN_ACCOUNT_AGE_H", 24),
   // Delete old outbox entries and trip locations (privacy: keep as little location history as possible).
   retentionDays: num("RETENTION_DAYS", 30),
 };

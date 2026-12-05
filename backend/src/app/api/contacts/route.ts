@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { q, q1 } from "@/lib/db";
 import { HttpError, body, handle, json, requireUser } from "@/lib/http";
-import { contactJson, newLinkCode, type ContactRow as Row } from "@/lib/contacts";
+import { contactJson, newAppCode, newLinkCode, type ContactRow as Row } from "@/lib/contacts";
 
 export const GET = handle(async () => {
   const u = await requireUser();
@@ -20,8 +20,8 @@ export const POST = handle(async (req: Request) => {
   const count = await q1<{ n: string }>("select count(*) as n from emergency_contact where user_id = $1", [u.id]);
   if (Number(count!.n) >= 5) throw new HttpError(400, "max_5_contacts");
   const row = await q1<Row>(
-    "insert into emergency_contact (user_id, name, phone, link_code) values ($1,$2,$3,$4) returning *",
-    [u.id, b.name, b.phone ?? null, newLinkCode()],
+    "insert into emergency_contact (user_id, name, phone, link_code, app_code) values ($1,$2,$3,$4,$5) returning *",
+    [u.id, b.name, b.phone ?? null, newLinkCode(), newAppCode()],
   );
   return json(contactJson(row!), 201);
 });

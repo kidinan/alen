@@ -104,12 +104,12 @@ export async function seedDemo() {
   const g = await demoUser("demo-guardian@anon.alen.invalid", "Demo guardian");
   await q(
     `insert into app_profile (user_id, display_name, guardian_status, guardian_available, guardian_area, guardian_area_at, guardian_note,
-                              guardian_application, guardian_checks)
+                              guardian_application, guardian_checks, is_demo)
      values ($1, 'Demo guardian', 'approved', true, ST_SetSRID(ST_MakePoint(38.738, 9.011), 4326)::geography, now() + interval '30 days', 'Demo data',
-             $2, $3)
+             $2, $3, true)
      on conflict (user_id) do update set guardian_status = 'approved', guardian_available = true,
        guardian_area = excluded.guardian_area, guardian_area_at = excluded.guardian_area_at,
-       guardian_application = excluded.guardian_application, guardian_checks = excluded.guardian_checks`,
+       guardian_application = excluded.guardian_application, guardian_checks = excluded.guardian_checks, is_demo = true`,
     // no phone number on purpose: with a real SMS provider a made-up number could belong to a real person
     [g, JSON.stringify({ fullName: "Demo Guardian (fictional)", phone: "", area: "Lideta", organisation: "Demo women's association",
       referenceName: "Demo Referee (fictional)", referencePhone: "", agreedAt: new Date().toISOString() }),

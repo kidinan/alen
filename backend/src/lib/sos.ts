@@ -5,6 +5,7 @@ import { fmtDistance, t } from "./messages";
 import { getProfile } from "./profile";
 import { coarse, type LatLng } from "./geo";
 import { verifyPin } from "./pin";
+import { underLimit } from "./rate";
 
 type SosRow = {
   id: string;
@@ -53,12 +54,16 @@ export async function startSos(userId: string, loc: LatLng, tripId?: string) {
   const sosId = sos!.id;
   await audit(userId, "sos.start", sosId);
 
-  const guardiansNotified = await notifyGuardians(sosId, env.sosRadiusM);
+  // Never block an SOS — but someone starting SOS after SOS (testing, or abusing it) stops reaching volunteers
+  // after 5 in an hour; her contacts are still alerted every time.
+  const guardiansNotified = (await underLimit(`sos-guardians:${userId}`, 5, 3600)) ? await notifyGuardians(sosId, env.sosRadiusM) : 0;
 
   const profile = await getProfile(userId);
+  const name = profile.display_name || t("someone", profile.locale);
   const contacts = await alertContacts(
     userId,
-    t("sos_contact", profile.locale, { name: profile.display_name || t("someone", profile.locale), location: mapsLink(loc.lat, loc.lng) }),
+    t("sos_contact", profile.locale, { name, location: mapsLink(loc.lat, loc.lng) }),
+    { title: t("contact_app_title", profile.locale, { name }), url: mapsLink(loc.lat, loc.lng) },
   );
   return { id: sosId, guardiansNotified, contactsAlerted: contacts.sent, alreadyActive: false };
 }
@@ -75,13 +80,14 @@ async function notifyGuardians(sosId: string, radiusM: number): Promise<number> 
        from app_profile p, sos s
       where s.id = $1
         and p.guardian_status = 'approved' and p.guardian_available
+        and (not p.is_demo or $5)
         and p.user_id <> s.user_id
         and p.guardian_area is not null
         and p.guardian_area_at > now() - make_interval(mins => $2)
         and ST_DWithin(p.guardian_area, s.location, $3)
         and not exists (select 1 from sos_response r where r.sos_id = s.id and r.guardian_id = p.user_id)
       order by distance_m limit $4`,
-    [sosId, env.guardianAreaMaxAgeMin, radiusM, env.sosMaxGuardians],
+    [sosId, env.guardianAreaMaxAgeMin, radiusM, env.sosMaxGuardians, env.demoMode],
   );
   for (const g of guardians) {
     await q("insert into sos_response (sos_id, guardian_id) values ($1, $2) on conflict do nothing", [sosId, g.user_id]);
@@ -138,7 +144,8 @@ export async function endSos(
   const profile = await getProfile(userId);
   if (pin && verifyPin(pin, profile.duress_pin_hash)) {
     await audit(userId, "sos.duress", id);
-    await alertContacts(userId, t("sos_duress_contact", profile.locale, { name: profile.display_name || t("someone", profile.locale) }));
+    const name = profile.display_name || t("someone", profile.locale);
+    await alertContacts(userId, t("sos_duress_contact", profile.locale, { name }), { title: t("contact_app_title", profile.locale, { name }) });
     return "ok";
   }
   if (profile.safety_pin_hash) {

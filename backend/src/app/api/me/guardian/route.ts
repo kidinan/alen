@@ -4,6 +4,7 @@ import { HttpError, body, handle, json, latLng, requireUser } from "@/lib/http";
 import { getProfile, publicProfile } from "@/lib/profile";
 import { setGuardianPresence } from "@/lib/sos";
 import { toE164 } from "@/lib/sms";
+import { rateLimit } from "@/lib/rate";
 
 // Ask to become a Guardian. An admin must verify the details (call her, see ID in person, call the referee,
 // brief her on the code of conduct) and approve before she receives any SOS.
@@ -23,6 +24,7 @@ const Post = z.object({
 
 export const POST = handle(async (req: Request) => {
   const u = await requireUser();
+  await rateLimit(`guardian-request:${u.id}`, 5, 86400);
   const b = await body(req, Post);
   const p = await getProfile(u.id);
   if (p.guardian_status === "approved") return json(publicProfile(p));

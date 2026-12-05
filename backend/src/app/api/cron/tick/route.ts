@@ -9,6 +9,8 @@ import { q } from "@/lib/db";
 async function cleanup() {
   const days = env.retentionDays;
   await q("delete from notification_log where created_at < now() - make_interval(days => $1)", [days]);
+  await q("delete from app_notice where created_at < now() - make_interval(days => $1)", [days]);
+  await q("delete from rate_hit where at < now() - interval '2 days'");
   await q(
     `update trip set last_location = null, last_location_at = null
       where status <> 'active' and last_location is not null and coalesce(closed_at, due_at) < now() - make_interval(days => $1)`,

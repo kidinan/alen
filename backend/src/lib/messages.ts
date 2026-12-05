@@ -67,6 +67,31 @@ const M = {
     am: "ታሪክሽ አልታተመም። አስተካክለሽ እንደገና መሞከር ትችያለሽ።",
     om: "Seenaan kee hin maxxanfamne. Sirreessitee irra deebi'uu dandeessa.",
   },
+  contact_app_title: {
+    en: "⚠️ {name} may need help",
+    am: "⚠️ {name} እርዳታ ሊያስፈልጋት ይችላል",
+    om: "⚠️ {name} gargaarsa barbaaduu dandeessi",
+  },
+  contact_request_title: {
+    en: "Someone wants to be your emergency contact",
+    am: "አንድ ሰው የአደጋ ጊዜ ተጠሪሽ መሆን ይፈልጋል",
+    om: "Namni tokko quunnamtii yeroo balaa kee ta'uu barbaada",
+  },
+  contact_request_body: {
+    en: "\"{who}\" entered the app code you sent to {contact}. Open Contacts to approve — only if it is really them.",
+    am: "\"{who}\" ለ{contact} የላክሽውን የመተግበሪያ ኮድ አስገብተዋል። ለማጽደቅ ተጠሪዎችን ክፈቺ — እውነት እነሱ ከሆኑ ብቻ።",
+    om: "\"{who}\" koodii appii {contact}f ergite galchaniiru. Raggaasuuf Quunnamtii bani — dhugumaan isaan yoo ta'an qofa.",
+  },
+  contact_linked_title: {
+    en: "You are now an emergency contact",
+    am: "አሁን የአደጋ ጊዜ ተጠሪ ነሽ",
+    om: "Amma quunnamtii yeroo balaa taateetta",
+  },
+  contact_linked_body: {
+    en: "{name} approved you. If she presses SOS or does not arrive safely, you will be alerted here.",
+    am: "{name} አጽድቃሻለች። የአደጋ ጥሪ ብትጫን ወይም በሰላም ካልደረሰች እዚህ ይነገርሻል።",
+    om: "{name} si raggaasite. Yoo SOS tuqxe ykn nagaan hin geenye, asitti siif himama.",
+  },
   someone: { en: "An ALEN user", am: "የአለን ተጠቃሚ", om: "Fayyadamtuu ALEN" },
   unknown: { en: "not shared", am: "አልተገለጸም", om: "hin ibsamne" },
 } satisfies Record<string, Entry>;

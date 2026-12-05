@@ -10,13 +10,19 @@ class Contact {
   final bool telegramLinked;
   final String? telegramName;
   final String? telegramLink;
+  final bool appLinked; // contact uses ALEN and she approved it: alerts arrive in their app too
+  final String? appPendingName; // someone entered the app code and waits for her approval
+  final String? appCode; // code the contact types in their ALEN app (shared with the invitation)
   Contact.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         name = j['name'],
         phone = j['phone'],
         telegramLinked = j['telegramLinked'] == true,
         telegramName = j['telegramName'],
-        telegramLink = j['telegramLink'];
+        telegramLink = j['telegramLink'],
+        appLinked = j['appLinked'] == true,
+        appPendingName = j['appPendingName'],
+        appCode = j['appCode'];
 }
 
 class Trip {
@@ -49,6 +55,7 @@ class AppState extends ChangeNotifier {
   bool hasDuressPin = false;
   String guardianStatus = 'none';
   bool guardianAvailable = false;
+  bool pushRegistered = false; // Firebase push works on this phone (server has its token)
   List<Contact> contacts = [];
   Trip? activeTrip;
   String? activeSosId;
@@ -111,6 +118,7 @@ class AppState extends ChangeNotifier {
     hasDuressPin = me['hasDuressPin'] == true;
     guardianStatus = me['guardianStatus'] ?? 'none';
     guardianAvailable = me['guardianAvailable'] == true;
+    pushRegistered = me['pushRegistered'] == true && (meta['features']?['push'] == true);
   }
 
   Future<void> setDisplayName(String? name) async {

@@ -56,6 +56,7 @@ Future<void> showHelpSheet(BuildContext context, {String? message}) => showModal
 String errorText(Object e) {
   if (e is ApiException) {
     if (e.isNetwork) return tr('error_network');
+    if (e.code == 'too_many_requests') return tr('error_too_many');
     return e.message ?? e.code;
   }
   return tr('error_generic');

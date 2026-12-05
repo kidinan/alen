@@ -68,8 +68,11 @@ export async function zonesNear(center: LatLng, radiusM: number, band?: TimeBand
         and ST_DWithin(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
         and ($5::text is null or time_band = $5)
         and not exists (select 1 from zone_override o where o.cell = place_report.cell and o.time_band = place_report.time_band)
+        -- reports from accounts younger than ZONE_MIN_ACCOUNT_AGE_H don't count yet (one person, many new accounts)
+        and not exists (select 1 from app_profile p where p.user_id = place_report.reporter_id
+                          and p.created_at > now() - make_interval(hours => $6))
       group by cell, time_band`,
-    [center.lng, center.lat, radiusM, env.zoneMaxAgeDays, band ?? null],
+    [center.lng, center.lat, radiusM, env.zoneMaxAgeDays, band ?? null, env.zoneMinAccountAgeH],
   );
   const out: Zone[] = [];
   for (const r of rows) {

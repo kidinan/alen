@@ -183,3 +183,36 @@ create table if not exists zone_override (
   created_at  timestamptz not null default now(),
   primary key (cell, time_band)
 );
+
+-- ── Dec 2026 (2): in-app inbox, emergency contacts who use ALEN, demo flag, rate limits ──────────
+-- Every notice for a user is stored here, so the app shows it even without Firebase push (it polls).
+create table if not exists app_notice (
+  id         bigserial primary key,
+  user_id    text not null,
+  kind       text not null,          -- contact_alert | contact_request | contact_linked | sos_nearby | sos_update | story_status
+  title      text not null,
+  body       text not null,
+  data       jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+create index if not exists app_notice_user_idx on app_notice (user_id, id);
+
+-- An emergency contact can also receive her alerts inside the ALEN app. The contact enters the app code
+-- from her invitation; she must approve before it counts (a forwarded code is useless).
+alter table emergency_contact add column if not exists app_code text;
+alter table emergency_contact add column if not exists app_user_id text;
+alter table emergency_contact add column if not exists app_pending_user_id text;
+alter table emergency_contact add column if not exists app_pending_name text;
+update emergency_contact set app_code = upper(substr(md5(random()::text || id::text), 1, 8)) where app_code is null;
+create unique index if not exists emergency_contact_app_code_idx on emergency_contact (app_code);
+create index if not exists emergency_contact_app_user_idx on emergency_contact (app_user_id);
+
+-- Demo accounts (seeded fictional guardian) never answer a real SOS unless DEMO_MODE=true.
+alter table app_profile add column if not exists is_demo boolean not null default false;
+
+-- Simple per-user / per-action rate limit (counts hits in a time window).
+create table if not exists rate_hit (
+  key text not null,
+  at  timestamptz not null default now()
+);
+create index if not exists rate_hit_key_idx on rate_hit (key, at);

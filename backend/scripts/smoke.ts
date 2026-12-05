@@ -185,6 +185,26 @@ async function main() {
   g = await call(selam, "GET", "/api/sos/guardian");
   ok(!g.data.items.some((x: any) => x.id === sosId), "location disappears for guardian after SOS ends");
 
+  // Emergency contact who uses ALEN: enters the app code, she approves, then gets her alerts in the app
+  const hc = (await call(hana, "GET", "/api/contacts")).data.items[0];
+  ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(hc.appCode ?? ""), "contact has an app code to share", hc);
+  ok((await call(selam, "POST", "/api/contacts/accept", { code: "WXYZ-2345" })).status === 404, "a wrong app code is refused");
+  const acc = await call(selam, "POST", "/api/contacts/accept", { code: `Hi! My ALEN code for you: ${hc.appCode} (demo)` });
+  ok(acc.status === 200 && acc.data.status === "pending", "pasting the invitation sends a request (not linked yet)", acc.data);
+  let hcs = (await call(hana, "GET", "/api/contacts")).data.items.find((x: any) => x.id === hc.id);
+  ok(hcs.appPendingName === "Selam (demo guardian)" && !hcs.appLinked, "she sees who asked and must approve", hcs);
+  const hn = await call(hana, "GET", "/api/me/notices?after=0");
+  ok(hn.data.items.some((n: any) => n.kind === "contact_request"), "she gets the request in her app inbox", hn.data);
+  hcs = (await call(hana, "POST", `/api/contacts/${hc.id}/app`, { approve: true })).data;
+  ok(hcs.appLinked === true && hcs.appCode === null, "approved: linked, code no longer shown", hcs);
+  ok((await call(selam, "POST", "/api/contacts/accept", { code: hc.appCode })).status === 404, "the old app code is dead after use");
+  ok((await call(selam, "GET", "/api/me/protecting")).data.items.some((x: any) => x.name === "Hana (demo)"), "the contact sees whom they protect");
+  const sos2 = await call(hana, "POST", "/api/sos", { location: { lat: 9.0105, lng: 38.7377 } });
+  const sn = await call(selam, "GET", "/api/me/notices?after=0");
+  ok(sn.data.items.some((n: any) => n.kind === "contact_alert" && n.data.url?.includes("maps")), "her SOS reaches the contact inside the app, with a map link", sn.data);
+  await call(hana, "POST", `/api/sos/${sos2.data.id}/end`, { status: "resolved", pin: "1234" });
+  ok((await call(selam, "DELETE", `/api/me/protecting/${hc.id}`)).status === 200, "the contact can stop receiving her alerts");
+
   // Safety map
   const zones = await call(hana, "GET", "/api/places/zones?lat=9.012&lng=38.737&radius=3000&band=night");
   ok(zones.status === 200 && zones.data.items.some((z: any) => z.kind === "danger") && zones.data.items.some((z: any) => z.kind === "safe"),

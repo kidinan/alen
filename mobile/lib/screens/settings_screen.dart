@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../services/app_lock.dart';
 import 'contacts_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -16,6 +17,42 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final nameCtrl = TextEditingController(text: context.read<AppState>().displayName ?? '');
   final urlCtrl = TextEditingController(text: api.baseUrl);
+  bool privacyOn = true;
+  bool lockOn = AppLock.enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    PrivacyScreen.isOn.then((v) => mounted ? setState(() => privacyOn = v) : null);
+  }
+
+  Future<void> _togglePrivacy(bool on) async {
+    await PrivacyScreen.set(on);
+    setState(() => privacyOn = on);
+  }
+
+  Future<void> _toggleLock(bool on) async {
+    if (!on) {
+      await AppLock.disable();
+      setState(() => lockOn = false);
+      return;
+    }
+    final first = await askPin(context, title: tr('lock_new'));
+    if (first == null || !mounted) return;
+    if (!RegExp(r'^\d{4,8}$').hasMatch(first)) {
+      toast(context, tr('pin_format'));
+      return;
+    }
+    final again = await askPin(context, title: tr('lock_repeat'));
+    if (!mounted) return;
+    if (again != first) {
+      toast(context, tr('lock_mismatch'));
+      return;
+    }
+    await AppLock.setPin(first);
+    setState(() => lockOn = true);
+    if (mounted) toast(context, tr('lock_on_toast'));
+  }
 
   Future<void> _saveName() async {
     try {
@@ -73,6 +110,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PinsScreen())),
         ),
         const Divider(height: 32),
+        Text(tr('privacy_title'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: lockOn,
+          onChanged: _toggleLock,
+          title: Text(tr('lock_setting')),
+          subtitle: Text(tr('lock_setting_sub'), style: const TextStyle(fontSize: 12.5)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: privacyOn,
+          onChanged: _togglePrivacy,
+          title: Text(tr('privacy_screen')),
+          subtitle: Text(tr('privacy_screen_sub'), style: const TextStyle(fontSize: 12.5)),
+        ),
+        const SizedBox(height: 8),
         InfoBanner(tr('settings_privacy'), icon: Icons.lock_outline),
         const SizedBox(height: 24),
         ExpansionTile(

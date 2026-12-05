@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../api.dart';
 import '../i18n.dart';
 import 'firebase_bridge.dart';
+import 'inbox.dart';
 
 /// Local notifications work without Firebase: Arrive Safe prompts are scheduled on the phone AND sent
 /// by the server (push), so she is asked even when one of the two fails. Push (FCM) is optional.
@@ -176,14 +177,12 @@ class Notifications {
       if (token != null && api.hasSession) await api.patch('/api/me', {'fcmToken': token});
       firebase.onMessage((title, body, data) {
         final kind = data['kind'] ?? '';
-        final urgent = kind == 'trip_prompt' || kind.startsWith('sos');
+        final urgent = kind == 'trip_prompt' || Inbox.isUrgent(kind);
+        Inbox.markSeen(data['noticeId']); // the inbox poll must not add it a second time
         show(DateTime.now().millisecondsSinceEpoch ~/ 1000 % 100000, title ?? 'ALEN', body ?? '',
-            urgent: urgent, payload: kind);
+            urgent: urgent, payload: Inbox.payloadFor(kind, data));
       });
-      firebase.onTap((data) {
-        final kind = data['kind'] ?? '';
-        taps.add(kind);
-      });
+      firebase.onTap((data) => taps.add(Inbox.payloadFor(data['kind'] ?? '', data)));
     } catch (e) {
       debugPrint('push disabled: $e');
     }

@@ -53,7 +53,24 @@ export type PushMessage = {
   data: Record<string, string> & { kind: string };
 };
 
+/**
+ * In-app inbox: every notice is stored so the app can show it in the bell list even without Firebase
+ * (the app polls /api/me/notices). Returns the notice id, which also rides along in the push.
+ */
+export async function noticeToUser(userId: string, kind: string, title: string, body: string, data: Record<string, string> = {}) {
+  const rows = await q<{ id: string }>(
+    "insert into app_notice (user_id, kind, title, body, data) values ($1,$2,$3,$4,$5) returning id",
+    [userId, kind, title, body, JSON.stringify(data)],
+  );
+  return rows[0].id;
+}
+
 export async function pushToUser(userId: string, msg: PushMessage): Promise<boolean> {
+  // Trip prompts are already scheduled on the phone itself; everything else also goes to the inbox.
+  if (msg.data.kind !== "trip_prompt") {
+    const { kind, ...rest } = msg.data;
+    msg = { ...msg, data: { ...msg.data, noticeId: await noticeToUser(userId, kind, msg.title, msg.body, rest) } };
+  }
   const rows = await q<{ fcm_token: string | null }>("select fcm_token from app_profile where user_id = $1", [userId]);
   const token = rows[0]?.fcm_token;
   const m = await messaging();
@@ -102,21 +119,32 @@ export async function telegramSend(chatId: number | string, text: string, replyM
  * Alert all emergency contacts of a user: Telegram when linked; SMS when Telegram is not linked or failed
  * (or always, with SMS_ALSO_WHEN_TELEGRAM=true). Without an SMS provider the SMS is recorded as simulated.
  */
-export async function alertContacts(userId: string, text: string): Promise<{ sent: number; total: number }> {
-  const contacts = await q<{ id: string; name: string; phone: string | null; telegram_chat_id: string | null }>(
-    "select id, name, phone, telegram_chat_id from emergency_contact where user_id = $1",
+export async function alertContacts(
+  userId: string,
+  text: string,
+  opts: { title?: string; url?: string } = {},
+): Promise<{ sent: number; total: number }> {
+  const contacts = await q<{ id: string; name: string; phone: string | null; telegram_chat_id: string | null; app_user_id: string | null }>(
+    "select id, name, phone, telegram_chat_id, app_user_id from emergency_contact where user_id = $1",
     [userId],
   );
   let sent = 0;
   for (const c of contacts) {
+    // In the ALEN app too, when this contact uses the app and she approved it (urgent push + bell list).
+    const viaApp = !!c.app_user_id && (await pushToUser(c.app_user_id, {
+      title: opts.title ?? "ALEN ⚠️",
+      body: text,
+      data: { kind: "contact_alert", ...(opts.url ? { url: opts.url } : {}) },
+    }).then(() => true, () => false));
     const viaTelegram = !!c.telegram_chat_id && (await telegramSend(c.telegram_chat_id, text));
     let viaSms = false;
+    // The app inbox is only seen when they open the app, so it never replaces the SMS fallback.
     if (c.phone && (!viaTelegram || env.smsAlsoWhenTelegram)) {
       viaSms = await smsTo(c.phone, text);
-    } else if (!viaTelegram && !c.phone) {
+    } else if (!viaTelegram && !viaApp && !c.phone) {
       await log({ channel: "console", recipient: `contact:${c.name}`, body: text, ok: false, error: "no Telegram link and no phone number" });
     }
-    if (viaTelegram || viaSms) sent++;
+    if (viaApp || viaTelegram || viaSms) sent++;
   }
   return { sent, total: contacts.length };
 }

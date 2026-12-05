@@ -23,6 +23,15 @@ export const authOptions = {
     if (process.env.NODE_ENV !== "production" && origin && isPrivateDevOrigin(origin)) origins.push(origin);
     return origins;
   },
+  // Production: at most 10 new anonymous accounts per IP per hour (stops scripts creating accounts to fake
+  // map zones or flood stories). Stored in the database because Vercel runs many short-lived instances.
+  rateLimit: {
+    enabled: process.env.NODE_ENV === "production",
+    storage: "database",
+    window: 60,
+    max: 100,
+    customRules: { "/sign-in/anonymous": { window: 3600, max: 10 }, "/sign-in/email": { window: 900, max: 10 } },
+  },
   plugins: [anonymous({ emailDomainName: "anon.alen.invalid" }), bearer(), admin(), nextCookies()],
 } satisfies BetterAuthOptions;
 

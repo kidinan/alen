@@ -138,7 +138,11 @@ async function sendTripAlert(trip: TripRow) {
     location,
   });
   await q("update trip set status = 'alerted', alerted_at = now(), closed_at = now() where id = $1", [trip.id]);
-  const res = await alertContacts(trip.user_id, text);
+  const name = profile.display_name || t("someone", locale);
+  const res = await alertContacts(trip.user_id, text, {
+    title: t("contact_app_title", locale, { name }),
+    ...(trip.lat != null && trip.lng != null ? { url: mapsLink(trip.lat, trip.lng) } : {}),
+  });
   await audit(null, "trip.alert", trip.id, res);
   return res;
 }

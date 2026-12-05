@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/rate";
 import { z } from "zod";
 import { HttpError, body, handle, json, locale, requireUser } from "@/lib/http";
 import { checkJobAd } from "@/lib/scam";
@@ -10,7 +11,8 @@ const Post = z.object({
 
 // The ad text/image is analysed and NOT stored.
 export const POST = handle(async (req: Request) => {
-  await requireUser();
+  const u = await requireUser();
+  await rateLimit(`scam:${u.id}`, 30, 3600); // AI costs money; 30 checks an hour is plenty for a person
   const b = await body(req, Post);
   if (!b.text?.trim() && !b.image) throw new HttpError(400, "text_or_image_required");
   const r = await checkJobAd({ text: b.text, image: b.image, locale: b.locale });

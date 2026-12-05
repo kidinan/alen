@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/rate";
 import { z } from "zod";
 import { HttpError, body, handle, json, latLng, requireUser } from "@/lib/http";
 import { addReport, validCategory } from "@/lib/places";
@@ -13,6 +14,7 @@ const Post = z.object({
 
 export const POST = handle(async (req: Request) => {
   const u = await requireUser();
+  await rateLimit(`report:${u.id}`, 40, 86400);
   const b = await body(req, Post);
   if (!validCategory(b.kind, b.category)) throw new HttpError(400, "invalid_category");
   const mod = b.note ? await moderateNote(b.note) : null;

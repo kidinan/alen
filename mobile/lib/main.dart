@@ -5,13 +5,17 @@ import 'package:provider/provider.dart';
 import 'i18n.dart';
 import 'state.dart';
 import 'theme.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'screens/contacts_screen.dart';
 import 'screens/fake_call_screen.dart';
 import 'screens/guardian_screen.dart';
+import 'screens/lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/shell.dart';
 import 'screens/sos_screen.dart';
 import 'screens/stories_screen.dart';
 import 'screens/trip_screen.dart';
+import 'services/app_lock.dart';
 import 'services/fake_call.dart';
 import 'services/notifications.dart';
 
@@ -30,6 +34,7 @@ Future<void> main() async {
   final state = AppState();
   await state.boot();
   FakeCall.init();
+  await AppLock.init();
   // notifications after the session exists so the push token can be registered
   Notifications.init();
 
@@ -45,7 +50,13 @@ Future<void> main() async {
 /// and when the tap launched the app: if the app is not ready yet (still loading / onboarding) it retries.
 /// Always returns to the main screen first, so repeated taps never stack several copies of the same page.
 void _openFromNotification(AppState state, String payload, [int attempt = 0]) {
+  if (payload.startsWith('url:')) {
+    // an emergency contact's alert: open her location in the maps app
+    launchUrl(Uri.parse(payload.substring(4)), mode: LaunchMode.externalApplication);
+    return;
+  }
   final Widget? screen = switch (payload) {
+    'contacts' || 'contact_request' || 'contact_linked' => const ContactsScreen(),
     'trip' || 'trip_prompt' || 'trip_alert' => const TripScreen(),
     'guardian' || 'sos_nearby' => const GuardianScreen(),
     'sos_update' => state.activeSosId != null ? SosScreen(resumeId: state.activeSosId) : null,
@@ -86,7 +97,30 @@ class AlenApp extends StatelessWidget {
       // (pages, dialogs, bottom sheets) so the phone's back/home/recent buttons never cover content.
       builder: (context, child) => ColoredBox(
         color: Colors.white,
-        child: SafeArea(top: false, left: false, right: false, child: child ?? const SizedBox.shrink()),
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: AppLock.locked,
+            builder: (context, locked, _) => Stack(children: [
+              child ?? const SizedBox.shrink(),
+              // app lock covers everything (incl. dialogs); SOS on the lock screen works without the PIN
+              if (locked && state.ready && state.onboarded)
+                Positioned.fill(
+                  // own Navigator: the lock sits above the app's navigator, and its text field / dialog need one
+                  child: Navigator(
+                    onGenerateRoute: (_) => MaterialPageRoute(
+                      builder: (_) => LockScreen(onSos: () {
+                        AppLock.locked.value = false;
+                        navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => const SosScreen()));
+                      }),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
       ),
       home: !state.ready
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))

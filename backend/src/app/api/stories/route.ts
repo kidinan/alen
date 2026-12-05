@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/rate";
 import { z } from "zod";
 import { body, handle, json, locale, requireUser } from "@/lib/http";
 import { listPublished, submitStory } from "@/lib/stories";
@@ -19,6 +20,7 @@ const Post = z.object({
 // Status comes back as published | needs_review. `crisis: true` → the app shows SOS + 7711 immediately.
 export const POST = handle(async (req: Request) => {
   const u = await requireUser();
+  await rateLimit(`story:${u.id}`, 5, 86400);
   const b = await body(req, Post);
   return json(await submitStory(u.id, b), 201);
 });
