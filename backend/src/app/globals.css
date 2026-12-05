@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* ALEN palette — calm, safe, feminine, not too pink. Keep in sync with mobile/lib/theme.dart */
+@theme {
+  --color-plum: #6d3b7b;
+  --color-plum-dark: #4e2959;
+  --color-plum-soft: #8e5c9c;
+  --color-lavender: #efe7f5;
+  --color-lavender-deep: #dccbe8;
+  --color-coral: #e7836c;
+  --color-coral-soft: #fbe3dc;
+  --color-sage: #5e9c76;
+  --color-sage-soft: #e2f0e7;
+  --color-danger: #c8453b;
+  --color-danger-soft: #f8dfdc;
+  --color-cream: #fbf7f4;
+  --color-ink: #2a2233;
+  --color-muted: #6f6479;
+  --font-sans: "Noto Sans", "Noto Sans Ethiopic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius-card: 1.25rem;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+@utility card {
+  @apply rounded-[var(--radius-card)] bg-white p-5 shadow-[0_2px_14px_rgba(78,41,89,0.08)] ring-1 ring-lavender-deep/60;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition disabled:opacity-50;
+}
+@utility btn-primary { @apply btn bg-plum text-white hover:bg-plum-dark; }
+@utility btn-safe { @apply btn bg-sage text-white hover:brightness-95; }
+@utility btn-danger { @apply btn bg-danger text-white hover:brightness-95; }
+@utility btn-ghost { @apply btn bg-lavender text-plum-dark hover:bg-lavender-deep; }
+@utility input {
+  @apply w-full rounded-xl border border-lavender-deep bg-white px-3 py-2 text-sm outline-none focus:border-plum focus:ring-2 focus:ring-plum/20;
+}
+@utility badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }

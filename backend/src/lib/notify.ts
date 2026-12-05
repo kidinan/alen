@@ -1,0 +1,121 @@
+import { env } from "./env";
+import { q } from "./db";
+
+// Every message the platform sends goes through here and is written to notification_log, so the
+// admin "Outbox" page shows exactly what was sent (or would have been sent without keys).
+
+type LogEntry = {
+  channel: "push" | "telegram" | "sms_simulated" | "console";
+  recipient: string;
+  title?: string;
+  body: string;
+  data?: Record<string, string>;
+  ok: boolean;
+  error?: string;
+};
+
+async function log(e: LogEntry) {
+  await q(
+    "insert into notification_log (channel, recipient, title, body, data, ok, error) values ($1,$2,$3,$4,$5,$6,$7)",
+    [e.channel, e.recipient, e.title ?? null, e.body, e.data ? JSON.stringify(e.data) : null, e.ok, e.error ?? null],
+  );
+  if (!e.ok || e.channel === "console" || e.channel === "sms_simulated") {
+    console.log(`[notify:${e.channel}] → ${e.recipient}: ${e.title ? e.title + " — " : ""}${e.body}${e.error ? " (" + e.error + ")" : ""}`);
+  }
+}
+
+// ── Firebase Cloud Messaging ────────────────────────────────────────────────
+let messagingPromise: Promise<import("firebase-admin/messaging").Messaging | null> | null = null;
+
+function messaging() {
+  if (!messagingPromise) {
+    messagingPromise = (async () => {
+      if (!env.firebaseServiceAccount) return null;
+      try {
+        const { initializeApp, getApps, cert } = await import("firebase-admin/app");
+        const { getMessaging } = await import("firebase-admin/messaging");
+        const app = getApps()[0] ?? initializeApp({ credential: cert(JSON.parse(env.firebaseServiceAccount)) });
+        return getMessaging(app);
+      } catch (e) {
+        console.error("[notify] Firebase init failed:", (e as Error).message);
+        return null;
+      }
+    })();
+  }
+  return messagingPromise;
+}
+
+export type PushMessage = {
+  title: string;
+  body: string;
+  /** kind drives what the app opens: trip_prompt | trip_alert | sos_nearby | sos_update | story_status */
+  data: Record<string, string> & { kind: string };
+};
+
+export async function pushToUser(userId: string, msg: PushMessage): Promise<boolean> {
+  const rows = await q<{ fcm_token: string | null }>("select fcm_token from app_profile where user_id = $1", [userId]);
+  const token = rows[0]?.fcm_token;
+  const m = await messaging();
+  if (!token || !m) {
+    await log({ channel: "console", recipient: `user:${userId}`, title: msg.title, body: msg.body, data: msg.data, ok: true,
+      error: !token ? "no device token" : "push not configured" });
+    return false;
+  }
+  try {
+    await m.send({
+      token,
+      notification: { title: msg.title, body: msg.body },
+      data: msg.data,
+      android: { priority: "high", notification: { channelId: msg.data.kind.startsWith("sos") || msg.data.kind === "trip_prompt" ? "alen_urgent" : "alen_default" } },
+    });
+    await log({ channel: "push", recipient: `user:${userId}`, title: msg.title, body: msg.body, data: msg.data, ok: true });
+    return true;
+  } catch (e) {
+    await log({ channel: "push", recipient: `user:${userId}`, title: msg.title, body: msg.body, data: msg.data, ok: false, error: (e as Error).message });
+    return false;
+  }
+}
+
+// ── Telegram ─────────────────────────────────────────────────────────────────
+export async function telegramSend(chatId: number | string, text: string): Promise<boolean> {
+  if (!env.telegramBotToken) {
+    await log({ channel: "console", recipient: `telegram:${chatId}`, body: text, ok: true, error: "telegram not configured" });
+    return false;
+  }
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${env.telegramBotToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: false }),
+    });
+    const ok = res.ok;
+    await log({ channel: "telegram", recipient: `telegram:${chatId}`, body: text, ok, error: ok ? undefined : `HTTP ${res.status}` });
+    return ok;
+  } catch (e) {
+    await log({ channel: "telegram", recipient: `telegram:${chatId}`, body: text, ok: false, error: (e as Error).message });
+    return false;
+  }
+}
+
+/** Alert all emergency contacts of a user. Telegram when linked, otherwise a simulated SMS. */
+export async function alertContacts(userId: string, text: string): Promise<{ sent: number; total: number }> {
+  const contacts = await q<{ id: string; name: string; phone: string | null; telegram_chat_id: string | null }>(
+    "select id, name, phone, telegram_chat_id from emergency_contact where user_id = $1",
+    [userId],
+  );
+  let sent = 0;
+  for (const c of contacts) {
+    if (c.telegram_chat_id && (await telegramSend(c.telegram_chat_id, text))) {
+      sent++;
+      continue;
+    }
+    // SMS needs a paid gateway — simulated for the hackathon, but recorded so the demo can show it.
+    await log({ channel: "sms_simulated", recipient: c.phone ? `sms:${c.phone}` : `contact:${c.name}`, body: text, ok: true });
+    sent++;
+  }
+  return { sent, total: contacts.length };
+}
+
+export function mapsLink(lat: number, lng: number) {
+  return `https://maps.google.com/?q=${lat.toFixed(5)},${lng.toFixed(5)}`;
+}

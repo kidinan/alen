@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: alen-db
+    environment:
+      POSTGRES_USER: alen
+      POSTGRES_PASSWORD: alen
+      POSTGRES_DB: alen
+    ports:
+      - "127.0.0.1:25432:5432"
+    volumes:
+      - alen-db:/var/lib/postgresql/data
+volumes:
+  alen-db:

@@ -1,0 +1,178 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test script reads loose JSON */
+// End-to-end check of every API flow against a running server:   npm run smoke
+// Uses only fictional data. Exits non-zero on the first failure.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const envText = readFileSync(path.resolve(__dirname, "../../.env.local"), "utf8");
+const envVal = (k: string) => envText.match(new RegExp(`^${k}=(.*)$`, "m"))?.[1]?.trim() ?? "";
+const BASE = process.env.APP_URL || "http://localhost:3100";
+const CRON = envVal("CRON_SHARED_SECRET");
+
+let passed = 0;
+function ok(cond: unknown, label: string, extra?: unknown) {
+  if (!cond) {
+    console.error(`✗ ${label}`, extra !== undefined ? JSON.stringify(extra, null, 1) : "");
+    process.exit(1);
+  }
+  passed++;
+  console.log(`✓ ${label}`);
+}
+
+async function call(token: string | null, method: string, url: string, body?: unknown) {
+  const res = await fetch(BASE + url, {
+    method,
+    headers: { "content-type": "application/json", origin: BASE, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { status: res.status, data, headers: res.headers };
+}
+
+async function anonUser(name: string) {
+  const r = await call(null, "POST", "/api/auth/sign-in/anonymous", {});
+  const token = r.headers.get("set-auth-token");
+  ok(r.status === 200 && token, `anonymous sign-in (${name})`, r.data);
+  await call(token!, "PATCH", "/api/me", { displayName: name, locale: "en" });
+  return token!;
+}
+
+const tick = () => call(null, "POST", "/api/cron/tick", undefined).then(() => fetch(`${BASE}/api/cron/tick`, { method: "POST", headers: { "x-cron-secret": CRON } }).then((r) => r.json()));
+const db = async (sql: string) => {
+  const { Pool } = await import("pg");
+  const p = new Pool({ connectionString: envVal("DATABASE_URL") || "postgres://alen:alen@127.0.0.1:25432/alen" });
+  try { return (await p.query(sql)).rows; } finally { await p.end(); }
+};
+
+async function main() {
+  const meta = await call(null, "GET", "/api/meta");
+  ok(meta.status === 200 && meta.data.helplines?.length, "meta");
+
+  ok((await call(null, "GET", "/api/me")).status === 401, "unauthenticated request is rejected");
+  ok((await call(null, "POST", "/api/cron/tick")).status === 401, "cron without secret is rejected");
+
+  const hana = await anonUser("Hana (demo)");
+  const me = await call(hana, "GET", "/api/me");
+  ok(me.status === 200 && me.data.displayName === "Hana (demo)" && me.data.locale === "en", "profile update", me.data);
+
+  // contacts
+  ok((await call(hana, "POST", "/api/trips", { plate: "3-A12345", minutes: 1 })).data?.error === "add_emergency_contact_first", "trip needs a contact first");
+  const c = await call(hana, "POST", "/api/contacts", { name: "Sister (demo)", phone: "+251900000000" });
+  ok(c.status === 201 && c.data.linkCode, "add emergency contact", c.data);
+
+  // PINs
+  ok((await call(hana, "PUT", "/api/me/pins", { safetyPin: "1234", duressPin: "1234" })).status === 400, "duress PIN must differ from safety PIN");
+  const pins = await call(hana, "PUT", "/api/me/pins", { safetyPin: "1234", duressPin: "9999" });
+  ok(pins.status === 200 && pins.data.hasSafetyPin && pins.data.hasDuressPin, "set safety + duress PIN", pins.data);
+  ok((await call(hana, "PUT", "/api/me/pins", { safetyPin: "5555" })).status === 403, "changing PIN needs the current PIN");
+
+  // Arrive Safe — happy path
+  let t = await call(hana, "POST", "/api/trips", { plate: "3-a12345", vehicleType: "bajaj", destination: "Mexico square", minutes: 15, location: { lat: 9.0105, lng: 38.7377 } });
+  ok(t.status === 201 && t.data.trip.plate === "3-A12345" && t.data.trip.status === "active", "start Arrive Safe trip", t.data);
+  const tripId = t.data.trip.id;
+  ok((await call(hana, "POST", `/api/trips/${tripId}/extend`, { minutes: 10 })).data.trip.promptsSent === 0, "extend trip");
+  ok((await call(hana, "POST", `/api/trips/${tripId}/arrived`, {})).status === 401, "arrival needs PIN when set");
+  ok((await call(hana, "POST", `/api/trips/${tripId}/arrived`, { pin: "0000" })).status === 403, "wrong PIN rejected");
+  t = await call(hana, "POST", `/api/trips/${tripId}/arrived`, { pin: "1234" });
+  ok(t.status === 200 && t.data.trip.status === "arrived", "arrived with safety PIN", t.data);
+
+  // Arrive Safe — no answer → 3 prompts → alert
+  t = await call(hana, "POST", "/api/trips", { plate: "2-B77777", minutes: 1, destination: "Piassa" });
+  const silentId = t.data.trip.id;
+  await call(hana, "POST", `/api/trips/${silentId}/location`, { lat: 9.0331, lng: 38.752 });
+  await db(`update trip set next_action_at = now() - interval '1 second' where id = '${silentId}'`);
+  for (let i = 1; i <= 3; i++) {
+    const r = await tick();
+    ok(r.trips.prompted >= 1, `tick ${i}: prompt ${i}/3 sent`, r);
+    await db(`update trip set next_action_at = now() - interval '1 second' where id = '${silentId}'`);
+  }
+  const alertTick = await tick();
+  ok(alertTick.trips.alerted >= 1, "tick 4: contacts alerted after 3 unanswered prompts", alertTick);
+  t = await call(hana, "GET", `/api/trips/${silentId}`);
+  ok(t.data.trip.status === "alerted", "trip marked alerted");
+  const sms = await db(`select body from notification_log where body like '%2-B77777%' order by id desc limit 1`);
+  ok(sms.length && sms[0].body.includes("maps.google.com"), "alert contains plate + last location", sms);
+
+  // Arrive Safe — duress PIN
+  t = await call(hana, "POST", "/api/trips", { plate: "3-C99999", minutes: 20 });
+  const duressId = t.data.trip.id;
+  t = await call(hana, "POST", `/api/trips/${duressId}/arrived`, { pin: "9999" });
+  ok(t.status === 200 && t.data.trip.status === "arrived", "duress PIN looks like success to the phone", t.data);
+  const d = await db(`select status, duress from trip where id = '${duressId}'`);
+  ok(d[0].status === "alerted" && d[0].duress === true, "…but the server alerted her contacts", d);
+
+  // SOS + guardian
+  const selam = await anonUser("Selam (demo guardian)");
+  ok((await call(selam, "PUT", "/api/me/guardian", { available: true })).status === 403, "unapproved guardian cannot go on duty");
+  await call(selam, "POST", "/api/me/guardian", { note: "I live in Lideta and finished first-aid training (demo)" });
+  const selamId = (await call(selam, "GET", "/api/me")).data.userId;
+  await db(`update app_profile set guardian_status = 'approved' where user_id = '${selamId}'`); // admin approval
+  ok((await call(selam, "PUT", "/api/me/guardian", { available: true, location: { lat: 9.0121, lng: 38.7391 } })).status === 200, "approved guardian goes on duty");
+
+  const sos = await call(hana, "POST", "/api/sos", { location: { lat: 9.0105, lng: 38.7377 } });
+  ok(sos.status === 201 && sos.data.guardiansNotified >= 1, "SOS notifies nearby guardians", sos.data);
+  const sosId = sos.data.id;
+  let g = await call(selam, "GET", "/api/sos/guardian");
+  const alert = g.data.items.find((x: any) => x.id === sosId);
+  ok(alert && alert.exactLocation === false, "guardian sees only approximate area before accepting", alert);
+  ok((await call(selam, "POST", `/api/sos/${sosId}/respond`, { status: "accepted" })).status === 200, "guardian accepts");
+  g = await call(selam, "GET", "/api/sos/guardian");
+  const accepted = g.data.items.find((x: any) => x.id === sosId);
+  ok(accepted.exactLocation === true && Math.abs(accepted.lat - 9.0105) < 1e-6, "exact location revealed after accepting", accepted);
+  const own = await call(hana, "GET", `/api/sos/${sosId}`);
+  ok(own.data.responders.accepted === 1, "she sees a guardian is coming", own.data);
+  ok((await call(selam, "GET", `/api/sos/${sosId}`)).status === 404, "guardian cannot read her SOS record");
+  ok((await call(hana, "POST", `/api/sos/${sosId}/end`, { status: "resolved" })).status === 401, "ending SOS needs her PIN");
+  ok((await call(hana, "POST", `/api/sos/${sosId}/end`, { status: "resolved", pin: "9999" })).status === 200, "duress PIN 'ends' SOS for the phone…");
+  ok((await call(hana, "GET", `/api/sos/${sosId}`)).data.status === "active", "…but it stays active and contacts are told");
+  ok((await call(hana, "POST", `/api/sos/${sosId}/end`, { status: "resolved", pin: "1234" })).status === 200, "SOS resolved with safety PIN");
+  g = await call(selam, "GET", "/api/sos/guardian");
+  ok(!g.data.items.some((x: any) => x.id === sosId), "location disappears for guardian after SOS ends");
+
+  // Safety map
+  const zones = await call(hana, "GET", "/api/places/zones?lat=9.012&lng=38.737&radius=3000&band=night");
+  ok(zones.status === 200 && zones.data.items.some((z: any) => z.kind === "danger") && zones.data.items.some((z: any) => z.kind === "safe"),
+    "zones near venue (demo data)", zones.data.items.length);
+  ok(!zones.data.items.some((z: any) => z.reporters < 3), "places with fewer than 3 reporters are hidden");
+  const rep = await call(hana, "POST", "/api/places/reports", { location: { lat: 9.02, lng: 38.75 }, kind: "danger", category: "poor_lighting", timeBand: "night", note: "Very dark, call 0911223344" });
+  ok(rep.status === 201 && rep.data.counted, "add a place report", rep.data);
+  const rep2 = await call(hana, "POST", "/api/places/reports", { location: { lat: 9.02, lng: 38.75 }, kind: "danger", category: "poor_lighting", timeBand: "night" });
+  ok(rep2.data.counted === false, "same person cannot vote twice for a place on the same day");
+  const note = await db(`select note from place_report where reporter_id = (select user_id from app_profile where display_name = 'Hana (demo)' limit 1) and note is not null limit 1`);
+  ok(!note.length || !String(note[0].note).includes("0911223344"), "phone numbers never stored in notes", note);
+  ok((await call(hana, "POST", "/api/places/reports", { location: { lat: 9.02, lng: 38.75 }, kind: "safe", category: "harassment" })).status === 400, "category must match kind");
+  const route = await call(hana, "POST", "/api/places/route", { from: { lat: 9.0105, lng: 38.7377 }, to: { lat: 9.0331, lng: 38.752 } });
+  ok(route.status === 200 && typeof route.data.available === "boolean", `safe route endpoint (available=${route.data.available})`, route.data);
+
+  // Scam checker
+  const scam = await call(hana, "POST", "/api/scam-check", {
+    locale: "en",
+    text: "URGENT! Housemaid jobs in Dubai. Free visa and ticket, salary 900 USD. Girls only age 18-25. Send your photo and passport copy to WhatsApp 0912345678. Registration fee 2000 birr via Telebirr.",
+  });
+  ok(scam.status === 200 && scam.data.risk === "high" && scam.data.flags.length >= 4, `scam ad → high risk (${scam.data.mode})`, scam.data);
+  const fine = await call(hana, "POST", "/api/scam-check", { locale: "am", text: "Accountant needed. BA in accounting, 2 years experience. Apply with CV at our office, Bole road, Abay Trading PLC." });
+  ok(fine.status === 200 && fine.data.risk === "low", "normal ad → low risk", fine.data);
+  const am = await call(hana, "POST", "/api/scam-check", { locale: "am", text: "አስቸኳይ! ዱባይ የቤት ሰራተኛ። ነፃ ቪዛ። ሴቶች ብቻ። ፎቶ ላኪ።" });
+  ok(am.status === 200 && am.data.risk === "high", "Amharic scam ad → high risk", am.data);
+  const lic = await call(hana, "POST", "/api/scam-check", { locale: "en", text: "Fast Gulf Jobs (DEMO) is hiring cleaners for Qatar." });
+  ok(lic.data.agency?.status === "revoked" && lic.data.flags.some((f: any) => f.code === "agency_not_licensed"), "agency licence lookup", lic.data);
+
+  // Stories
+  const list = await call(hana, "GET", "/api/stories?locale=en");
+  ok(list.status === 200 && list.data.items.length >= 3, "published stories list");
+  const crisis = await call(hana, "POST", "/api/stories", { language: "en", title: "Please", body: "He will kill me tonight, I am in danger now and I don't know what to do. Please someone help me now." });
+  ok(crisis.status === 201 && crisis.data.crisis === true && crisis.data.status === "needs_review", "crisis story is never auto-published", crisis.data);
+  const story = await call(hana, "POST", "/api/stories", { language: "en", title: "I learned to see the signs", body: "My friend Abebe at 0911000000 told me... Over months I noticed he controlled my money and my phone. Talking to a counsellor helped me plan safely." });
+  ok(story.status === 201 && ["published", "needs_review"].includes(story.data.status), `story submitted → ${story.data.status}`, story.data);
+  const mine = await call(hana, "GET", "/api/stories/mine?locale=en");
+  ok(mine.data.items.length === 2 && !JSON.stringify(mine.data).includes("0911000000"), "phone numbers removed from stories");
+
+  console.log(`\nAll ${passed} checks passed.`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
