@@ -65,7 +65,7 @@ class _ScamScreenState extends State<ScamScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('scam_title')), actions: const [QuickExitButton()]),
+      appBar: AppBar(title: Text(tr('scam_title'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         InfoBanner(tr('scam_intro'), icon: Icons.work_outline),
         const SizedBox(height: 16),

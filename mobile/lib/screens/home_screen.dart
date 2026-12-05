@@ -1,36 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../api.dart';
 import '../i18n.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'contacts_screen.dart';
-import 'fake_call_screen.dart';
-import 'guardian_screen.dart';
-import 'map_screen.dart';
-import 'scam_screen.dart';
 import 'settings_screen.dart';
 import 'sos_screen.dart';
 import 'stories_screen.dart';
 import 'trip_screen.dart';
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+/// Home tab: greeting, status banners, the SOS button, her safety setup, recent stories, helplines.
+/// The tools (job-ad check, Arrive Safe, fake call, stories, guardians) live in the side drawer.
+class HomeTab extends StatefulWidget {
+  /// Switch the shell's bottom tab (1 = Contacts, 2 = Safety map).
+  final ValueChanged<int> onOpenTab;
+  const HomeTab({super.key, required this.onOpenTab});
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeTab> createState() => _HomeTabState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeTabState extends State<HomeTab> {
+  List<Map<String, dynamic>>? stories;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final s = context.read<AppState>();
-      s.refresh();
-      // an SOS that was running when the app closed is resumed
-      if (s.activeSosId != null) _open(SosScreen(resumeId: s.activeSosId));
-    });
+    _loadStories();
+  }
+
+  Future<void> _loadStories() async {
+    try {
+      final res = await api.get('/api/stories?locale=$appLang');
+      if (mounted) setState(() => stories = List<Map<String, dynamic>>.from(res['items']).take(3).toList());
+    } catch (_) {
+      if (mounted) setState(() => stories = const []);
+    }
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([context.read<AppState>().refresh(), _loadStories()]);
   }
 
   void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
@@ -38,95 +48,148 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final features = [
-      (Icons.map_outlined, tr('feature_map'), AlenColors.sage, const MapScreen()),
-      (Icons.local_taxi_outlined, tr('feature_trip'), AlenColors.plum, const TripScreen()),
-      (Icons.work_outline, tr('feature_scam'), AlenColors.coral, const ScamScreen()),
-      (Icons.phone_in_talk_outlined, tr('feature_fake_call'), AlenColors.plumSoft, const FakeCallScreen()),
-      (Icons.forum_outlined, tr('feature_stories'), AlenColors.coral, const StoriesScreen()),
-      (Icons.people_outline, tr('feature_contacts'), AlenColors.sage, const ContactsScreen()),
-    ];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.displayName == null ? tr('home_hello_anon') : tr('home_hello', {'name': s.displayName})),
-        actions: [
-          IconButton(icon: const Icon(Icons.volunteer_activism_outlined), tooltip: tr('feature_guardian'), onPressed: () => _open(const GuardianScreen())),
-          IconButton(icon: const Icon(Icons.settings_outlined), tooltip: tr('feature_settings'), onPressed: () => _open(const SettingsScreen())),
-          const QuickExitButton(),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: s.refresh,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-          if (s.lastError != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: InfoBanner(s.lastError!, icon: Icons.wifi_off, color: AlenColors.danger, background: AlenColors.dangerSoft, onTap: s.refresh),
-            ),
-          if (s.activeTrip != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: InfoBanner(tr('active_trip_banner', {'time': fmtClock(s.activeTrip!.dueAt)}),
-                  icon: Icons.local_taxi, onTap: () => _open(const TripScreen())),
-            ),
-          if (s.contacts.isEmpty && s.lastError == null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: InfoBanner(tr('no_contacts_banner'), icon: Icons.person_add_alt, color: AlenColors.coral, background: AlenColors.coralSoft,
-                  onTap: () => _open(const ContactsScreen())),
-            ),
-          const SizedBox(height: 8),
-          Center(child: SosHoldButton(onTriggered: () => _open(const SosScreen()))),
-          const SizedBox(height: 28),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.35,
-            children: [
-              for (final f in features)
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => _open(f.$4),
-                    child: Container(
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: AlenColors.lavenderDeep)),
-                      padding: const EdgeInsets.all(14),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        CircleAvatar(backgroundColor: f.$3.withValues(alpha: 0.14), child: Icon(f.$1, color: f.$3)),
-                        Text(f.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AlenColors.ink)),
-                      ]),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(onPressed: () => callNumber('7711'), icon: const Icon(Icons.support_agent, size: 18), label: const Text('7711')),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: AlenColors.danger),
-                onPressed: () => callNumber('991'),
-                icon: const Icon(Icons.local_police_outlined, size: 18),
-                label: const Text('991'),
-              ),
-            ),
+    final linked = s.contacts.any((c) => c.telegramLinked);
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        // ── greeting ──
+        Text(
+          s.displayName == null ? '${tr('home_hello_anon')} 👋' : '${tr('home_hello', {'name': s.displayName})} 👋',
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AlenColors.ink),
+        ),
+        const SizedBox(height: 2),
+        Text(tr('home_subtitle'), style: const TextStyle(fontSize: 15, color: AlenColors.muted)),
+        const SizedBox(height: 14),
+
+        // ── status banners ──
+        if (s.lastError != null)
+          _gap(InfoBanner(s.lastError!, icon: Icons.wifi_off, color: AlenColors.danger, background: AlenColors.dangerSoft, onTap: s.refresh)),
+        if (s.activeTrip != null)
+          _gap(InfoBanner(tr('active_trip_banner', {'time': fmtClock(s.activeTrip!.dueAt)}), icon: Icons.local_taxi, onTap: () => _open(const TripScreen()))),
+
+        // ── SOS ──
+        const SizedBox(height: 6),
+        Center(child: SosHoldButton(onTriggered: () => _open(const SosScreen()))),
+        const SizedBox(height: 22),
+
+        // ── safety setup checklist ──
+        _Card(
+          title: tr('ready_title'),
+          child: Column(children: [
+            _Check(done: s.contacts.isNotEmpty, text: s.contacts.isNotEmpty ? tr('ready_contacts') : tr('ready_contacts_todo'), onTap: () => widget.onOpenTab(1)),
+            _Check(done: linked, text: linked ? tr('ready_telegram') : tr('ready_telegram_todo'), onTap: () => widget.onOpenTab(1)),
+            _Check(done: s.hasSafetyPin, text: s.hasSafetyPin ? tr('ready_pin') : tr('ready_pin_todo'), onTap: () => _open(const PinsScreen())),
           ]),
+        ),
+        const SizedBox(height: 16),
+
+        // ── recent stories ──
+        Row(children: [
+          Expanded(child: Text(tr('recent_stories'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AlenColors.ink))),
+          TextButton(
+            onPressed: () => _open(const StoriesScreen()),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [Text(tr('see_all')), const SizedBox(width: 4), const Icon(Icons.arrow_forward, size: 16)]),
+          ),
         ]),
-      ),
+        const SizedBox(height: 4),
+        if (stories == null)
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (stories!.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(tr('stories_empty'), style: const TextStyle(color: AlenColors.muted)))
+        else
+          for (final st in stories!) StoryCard(story: st),
+        const SizedBox(height: 8),
+
+        // ── helplines with what each one is for ──
+        _Card(
+          title: tr('helplines_title'),
+          tinted: true,
+          child: Column(children: [
+            _Helpline(number: '7711', icon: Icons.support_agent, color: AlenColors.plum, desc: tr('helpline_7711_desc')),
+            const Divider(height: 20, color: AlenColors.lavenderDeep),
+            _Helpline(number: '991', icon: Icons.local_police_outlined, color: AlenColors.danger, desc: tr('helpline_991_desc')),
+          ]),
+        ),
+      ]),
     );
   }
+
+  Widget _gap(Widget w) => Padding(padding: const EdgeInsets.only(bottom: 10), child: w);
 }
 
-/// Press-and-hold (2 s) so it is never triggered by accident in a pocket.
+class _Card extends StatelessWidget {
+  final String title;
+  final Widget child;
+  final bool tinted;
+  const _Card({required this.title, required this.child, this.tinted = false});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(
+          color: tinted ? AlenColors.lavender : Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: AlenColors.lavenderDeep),
+          boxShadow: tinted ? null : alenCardShadow,
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AlenColors.plumDark)),
+          const SizedBox(height: 10),
+          child,
+        ]),
+      );
+}
+
+class _Check extends StatelessWidget {
+  final bool done;
+  final String text;
+  final VoidCallback onTap;
+  const _Check({required this.done, required this.text, required this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: done ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(children: [
+            Icon(done ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: done ? AlenColors.sage : AlenColors.plumSoft, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(text, style: TextStyle(color: done ? AlenColors.muted : AlenColors.ink, fontWeight: done ? FontWeight.w500 : FontWeight.w600)),
+            ),
+            if (!done) const Icon(Icons.chevron_right, color: AlenColors.plumSoft),
+          ]),
+        ),
+      );
+}
+
+class _Helpline extends StatelessWidget {
+  final String number;
+  final IconData icon;
+  final Color color;
+  final String desc;
+  const _Helpline({required this.number, required this.icon, required this.color, required this.desc});
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        CircleAvatar(radius: 22, backgroundColor: color.withValues(alpha: 0.12), child: Icon(icon, color: color)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(number, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+            const SizedBox(height: 2),
+            Text(desc, style: const TextStyle(fontSize: 13.5, color: AlenColors.ink, height: 1.35)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filled(
+          tooltip: number,
+          style: IconButton.styleFrom(backgroundColor: color, foregroundColor: Colors.white, minimumSize: const Size(48, 48)),
+          onPressed: () => callNumber(number),
+          icon: const Icon(Icons.call),
+        ),
+      ]);
+}
+
+/// Big SOS: press and hold 2 s (prevents pocket/accidental triggers), with a progress ring and vibration.
 class SosHoldButton extends StatefulWidget {
   final VoidCallback onTriggered;
   const SosHoldButton({super.key, required this.onTriggered});
@@ -162,30 +225,33 @@ class _SosHoldButtonState extends State<SosHoldButton> with SingleTickerProvider
       child: AnimatedBuilder(
         animation: _c,
         builder: (_, _) => SizedBox(
-          width: 210,
-          height: 210,
+          width: 220,
+          height: 220,
           child: Stack(alignment: Alignment.center, children: [
+            // soft halo
             Container(
-              width: 210,
-              height: 210,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: AlenColors.danger.withValues(alpha: 0.10 + 0.15 * _c.value)),
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: AlenColors.lilac.withValues(alpha: 0.22 + 0.25 * _c.value)),
             ),
+            Container(width: 192, height: 192, decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white)),
             SizedBox(
-              width: 196,
-              height: 196,
-              child: CircularProgressIndicator(value: _c.value, strokeWidth: 8, color: AlenColors.danger, backgroundColor: AlenColors.dangerSoft),
+              width: 192,
+              height: 192,
+              child: CircularProgressIndicator(value: _c.value, strokeWidth: 7, color: AlenColors.plum, backgroundColor: Colors.transparent),
             ),
             Container(
-              width: 168,
-              height: 168,
+              width: 166,
+              height: 166,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(colors: [AlenColors.coral, AlenColors.danger], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                boxShadow: [BoxShadow(color: AlenColors.danger.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 8))],
+                gradient: const LinearGradient(colors: [Color(0xFF9A2E6C), AlenColors.plumDark], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                boxShadow: [BoxShadow(color: AlenColors.plum.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 10))],
               ),
               alignment: Alignment.center,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('SOS', style: TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                const Icon(Icons.shield_outlined, color: Colors.white, size: 30),
+                const Text('SOS', style: TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w900, letterSpacing: 2, height: 1.1)),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   child: Text(tr('sos_hold_hint'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),

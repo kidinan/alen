@@ -43,7 +43,6 @@ class _StoriesScreenState extends State<StoriesScreen> {
           icon: const Icon(Icons.person_outline),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyStoriesScreen())),
         ),
-        const QuickExitButton(),
       ]),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AlenColors.plum,
@@ -68,16 +67,16 @@ class _StoriesScreenState extends State<StoriesScreen> {
           else if (items!.isEmpty)
             Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(tr('stories_empty'))))
           else
-            for (final s in items!) _StoryCard(story: s),
+            for (final s in items!) StoryCard(story: s),
         ]),
       ),
     );
   }
 }
 
-class _StoryCard extends StatelessWidget {
+class StoryCard extends StatelessWidget {
   final Map<String, dynamic> story;
-  const _StoryCard({required this.story});
+  const StoryCard({super.key, required this.story});
   @override
   Widget build(BuildContext context) {
     final lesson = story['lesson'] as Map?;
@@ -140,7 +139,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     final signs = List<String>.from(lesson?['warning_signs'] ?? []);
     final helped = List<String>.from(lesson?['what_helped'] ?? []);
     return Scaffold(
-      appBar: AppBar(actions: const [QuickExitButton()]),
+      appBar: AppBar(),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AlenColors.plumDark)),
         if (orig != null)
@@ -216,7 +215,7 @@ class _WriteStoryScreenState extends State<WriteStoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('stories_write')), actions: const [QuickExitButton()]),
+      appBar: AppBar(title: Text(tr('stories_write'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         InfoBanner(tr('story_write_guidelines'), icon: Icons.shield_outlined),
         const SizedBox(height: 16),
@@ -274,7 +273,7 @@ class _MyStoriesScreenState extends State<MyStoriesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('stories_mine')), actions: const [QuickExitButton()]),
+      appBar: AppBar(title: Text(tr('stories_mine'))),
       body: items == null
           ? const Center(child: CircularProgressIndicator())
           : items!.isEmpty

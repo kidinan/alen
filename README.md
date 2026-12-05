@@ -13,7 +13,7 @@ One **Flutter app** for women + one **web admin** (Next.js), in **Amharic, Engli
 | 💜 Stories | Anonymous stories. AI checks scope/genuineness, redacts names/phones, adds "warning signs / what helped" and translations. Anything rejected, unsure, or showing crisis → admin review (covers language gaps). Crisis → helpline sheet immediately. |
 | 🧭 Admin web | Story queue (crisis first), Guardian approvals, map-note review, agency licence list, notification outbox, aggregate safety stats (no names/locations). |
 
-Quick-exit ✕ is on every screen. Helplines: **7711** (GBV, free), **991** (police).
+Navigation: header (ALEN + notification bell + menu), bottom tabs Home · Contacts · Safety map, tools in the side drawer (incl. Quick exit). Helplines: **7711** (GBV, free), **991** (police), with a description on Home.
 
 ---
 

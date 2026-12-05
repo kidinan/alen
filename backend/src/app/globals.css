@@ -2,20 +2,20 @@
 
 /* ALEN palette — calm, safe, feminine, not too pink. Keep in sync with mobile/lib/theme.dart */
 @theme {
-  --color-plum: #6d3b7b;
-  --color-plum-dark: #4e2959;
-  --color-plum-soft: #8e5c9c;
-  --color-lavender: #efe7f5;
-  --color-lavender-deep: #dccbe8;
+  --color-plum: #7a2156;
+  --color-plum-dark: #55133b;
+  --color-plum-soft: #a0628f;
+  --color-lavender: #f2e8f6;
+  --color-lavender-deep: #e2d0ea;
   --color-coral: #e7836c;
   --color-coral-soft: #fbe3dc;
   --color-sage: #5e9c76;
   --color-sage-soft: #e2f0e7;
   --color-danger: #c8453b;
   --color-danger-soft: #f8dfdc;
-  --color-cream: #fbf7f4;
-  --color-ink: #2a2233;
-  --color-muted: #6f6479;
+  --color-cream: #f8f2fa;
+  --color-ink: #2a1a2e;
+  --color-muted: #75677d;
   --font-sans: "Noto Sans", "Noto Sans Ethiopic", system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius-card: 1.25rem;
 }

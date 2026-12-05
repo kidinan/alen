@@ -150,7 +150,7 @@ class _TripScreenState extends State<TripScreen> {
   Widget build(BuildContext context) {
     final trip = context.watch<AppState>().activeTrip;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('trip_title')), actions: const [QuickExitButton()]),
+      appBar: AppBar(title: Text(tr('trip_title'))),
       body: trip == null ? _form() : _active(trip),
     );
   }

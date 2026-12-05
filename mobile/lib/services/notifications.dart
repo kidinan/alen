@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import '../api.dart';
@@ -27,6 +29,7 @@ class Notifications {
   static const _default = AndroidNotificationDetails('alen_default', 'ALEN', importance: Importance.defaultImportance);
 
   static Future<void> init() async {
+    await loadHistory();
     tzdata.initializeTimeZones();
     try {
       tz.setLocalLocation(tz.getLocation('Africa/Addis_Ababa'));
@@ -47,8 +50,47 @@ class Notifications {
     return await android?.requestNotificationsPermission() ?? true;
   }
 
-  static Future<void> show(int id, String title, String body, {bool urgent = false, String? payload}) =>
-      _plugin.show(id: id, title: title, body: body, notificationDetails: NotificationDetails(android: urgent ? _urgent : _default), payload: payload);
+  static Future<void> show(int id, String title, String body, {bool urgent = false, String? payload}) {
+    record(title, body, payload: payload, urgent: urgent);
+    return _plugin.show(id: id, title: title, body: body, notificationDetails: NotificationDetails(android: urgent ? _urgent : _default), payload: payload);
+  }
+
+  // ── In-app notification history (the bell in the header). Kept only on this phone, last 50. ──
+  static final history = ValueNotifier<List<NoticeItem>>([]);
+  static final unread = ValueNotifier<int>(0);
+  static const _historyKey = 'notice_history';
+  static const _seenKey = 'notice_seen_at';
+
+  static Future<void> loadHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final list = (jsonDecode(prefs.getString(_historyKey) ?? '[]') as List).map((e) => NoticeItem.fromJson(Map<String, dynamic>.from(e))).toList();
+      history.value = list;
+      final seen = DateTime.fromMillisecondsSinceEpoch(prefs.getInt(_seenKey) ?? 0);
+      unread.value = list.where((n) => n.at.isAfter(seen)).length;
+    } catch (_) {}
+  }
+
+  static Future<void> record(String title, String body, {String? payload, bool urgent = false}) async {
+    final item = NoticeItem(title: title, body: body, payload: payload, urgent: urgent, at: DateTime.now());
+    history.value = [item, ...history.value].take(50).toList();
+    unread.value = unread.value + 1;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_historyKey, jsonEncode(history.value.map((n) => n.toJson()).toList()));
+  }
+
+  static Future<void> markAllSeen() async {
+    unread.value = 0;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_seenKey, DateTime.now().millisecondsSinceEpoch);
+  }
+
+  static Future<void> clearHistory() async {
+    history.value = [];
+    unread.value = 0;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_historyKey);
+  }
 
   // ── Arrive Safe: 3 local prompts at due, due+interval, due+2*interval ──
   static const _tripIds = [7001, 7002, 7003];
@@ -131,4 +173,20 @@ class _Firebase {
   Future<String?> token() => FirebaseBridge.token();
   void onMessage(void Function(String?, String?, Map<String, String>) cb) => FirebaseBridge.onMessage(cb);
   void onTap(void Function(Map<String, String>) cb) => FirebaseBridge.onTap(cb);
+}
+
+class NoticeItem {
+  final String title;
+  final String body;
+  final String? payload;
+  final bool urgent;
+  final DateTime at;
+  NoticeItem({required this.title, required this.body, this.payload, this.urgent = false, required this.at});
+  NoticeItem.fromJson(Map<String, dynamic> j)
+      : title = j['title'] ?? '',
+        body = j['body'] ?? '',
+        payload = j['payload'],
+        urgent = j['urgent'] == true,
+        at = DateTime.fromMillisecondsSinceEpoch(j['at'] ?? 0);
+  Map<String, dynamic> toJson() => {'title': title, 'body': body, 'payload': payload, 'urgent': urgent, 'at': at.millisecondsSinceEpoch};
 }

@@ -145,7 +145,7 @@ class _SosScreenState extends State<SosScreen> {
       canPop: sending || sosId == null,
       child: Scaffold(
         backgroundColor: sending ? AlenColors.coralSoft : AlenColors.dangerSoft,
-        appBar: AppBar(backgroundColor: Colors.transparent, automaticallyImplyLeading: false, actions: const [QuickExitButton()]),
+        appBar: AppBar(backgroundColor: Colors.transparent, automaticallyImplyLeading: false),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),

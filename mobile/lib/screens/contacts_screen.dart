@@ -11,8 +11,18 @@ class ContactsScreen extends StatelessWidget {
   const ContactsScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(tr('contacts_title')), actions: const [QuickExitButton()]),
-        body: const Padding(padding: EdgeInsets.all(16), child: ContactsBody()),
+        appBar: AppBar(title: Text(tr('contacts_title'))),
+        body: const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: ContactsBody()),
+      );
+}
+
+/// The Contacts tab inside the main shell (the shell provides the header).
+class ContactsTab extends StatelessWidget {
+  const ContactsTab({super.key});
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+        onRefresh: context.read<AppState>().reloadContacts,
+        child: const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: ContactsBody()),
       );
 }
 
@@ -58,7 +68,7 @@ class _ContactsBodyState extends State<ContactsBody> {
   @override
   Widget build(BuildContext context) {
     final contacts = context.watch<AppState>().contacts;
-    return ListView(children: [
+    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       if (widget.embedded) ...[
         Text(tr('contacts_title'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AlenColors.plumDark)),
         const SizedBox(height: 8),

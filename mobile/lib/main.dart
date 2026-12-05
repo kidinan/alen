@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'i18n.dart';
@@ -6,8 +7,8 @@ import 'state.dart';
 import 'theme.dart';
 import 'screens/fake_call_screen.dart';
 import 'screens/guardian_screen.dart';
-import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/shell.dart';
 import 'screens/trip_screen.dart';
 import 'services/fake_call.dart';
 import 'services/notifications.dart';
@@ -16,6 +17,14 @@ final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Status bar and the phone's own navigation bar (back / home / recent) match the app; content is
+  // kept clear of both (see the builder in AlenApp).
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.white,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  ));
   final state = AppState();
   await state.boot();
   FakeCall.init();
@@ -55,10 +64,16 @@ class AlenApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      // Android 15+ draws apps edge-to-edge. Reserve the system navigation bar area for every screen
+      // (pages, dialogs, bottom sheets) so the phone's back/home/recent buttons never cover content.
+      builder: (context, child) => ColoredBox(
+        color: Colors.white,
+        child: SafeArea(top: false, left: false, right: false, child: child ?? const SizedBox.shrink()),
+      ),
       home: !state.ready
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : state.onboarded
-              ? HomeScreen(key: ValueKey(appLang))
+              ? AppShell(key: ValueKey(appLang))
               : const OnboardingScreen(),
     );
   }

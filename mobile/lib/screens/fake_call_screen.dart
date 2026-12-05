@@ -81,7 +81,6 @@ class _FakeCallScreenState extends State<FakeCallScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('fake_title')), actions: [
         IconButton(icon: const Icon(Icons.help_outline), onPressed: _guide),
-        const QuickExitButton(),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (at != null) ...[

@@ -36,7 +36,9 @@ class Zone {
 }
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key});
+  /// true when shown as a tab inside the main shell (the shell provides the header).
+  final bool embedded;
+  const MapScreen({super.key, this.embedded = false});
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
@@ -205,7 +207,7 @@ class _MapScreenState extends State<MapScreen> {
   Widget build(BuildContext context) {
     final bands = ['now', 'all', 'morning', 'day', 'evening', 'night'];
     return Scaffold(
-      appBar: AppBar(title: Text(tr('map_title')), actions: const [QuickExitButton()]),
+      appBar: widget.embedded ? null : AppBar(title: Text(tr('map_title'))),
       body: Stack(children: [
         FlutterMap(
           mapController: mapCtrl,

@@ -117,7 +117,7 @@ class _GuardianScreenState extends State<GuardianScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     return Scaffold(
-      appBar: AppBar(title: Text(tr('guardian_title')), actions: const [QuickExitButton()]),
+      appBar: AppBar(title: Text(tr('guardian_title'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         InfoBanner(tr('guardian_intro'), icon: Icons.volunteer_activism_outlined),
         const SizedBox(height: 12),

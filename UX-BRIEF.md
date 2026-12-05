@@ -51,8 +51,9 @@ password; there is no public sign-up.
 
 ## 4. Things that appear everywhere
 
-- **⚠ Constraint — Quick exit ✕** on **every screen** of the app. One tap closes the app immediately
-  (for when someone grabs or looks at her phone). Must be always visible and always one tap.
+- **⚠ Constraint — Quick exit** closes the app immediately (for when someone grabs or looks at her phone).
+  *Current build (Dec 2026 redesign):* it moved from the header into the side drawer (bottom item, red);
+  the back button / app switcher also leave. Design input welcome on making it faster again without clutter.
 - **Helplines:** **7711** (free national GBV helpline) and **991** (police) are reachable from home and from
   every "help" moment. Tapping dials directly.
 - **Language switch:** chosen at first launch, changeable in Settings. Amharic is the expected default for
@@ -73,10 +74,17 @@ password; there is no public sign-up.
    ask *Did you arrive?*"), plus a privacy note. Then the system permission dialogs.
 5. **Emergency contacts** — add one or more now, or skip (home screen keeps reminding her if none).
 
-### 5.2 Home
-Today it contains: greeting (with her name if given), **a large SOS button**, a grid of the six other
-features (Map, Arrive Safe, Job-ad check, Fake call, Stories, Contacts), the two helpline buttons, and
-icons for Guardian mode, Settings and Quick exit.
+### 5.2 Navigation and Home (redesigned Dec 2026, based on the team mockup)
+- **Header:** app name "ALEN · አለን" + tagline, a **notification bell** (unread badge → list of alerts received
+  on this phone), and the menu button.
+- **Bottom tabs:** **Home · Contacts · Safety map** (never covering content; the phone's own back/home bar is
+  kept clear on every screen).
+- **Side drawer**, grouped: *Before you go out* — Job-ad check · *While you're out* — Arrive Safe, Fake call ·
+  *Learn and connect* — Stories, **Guardian volunteers** ("help women near you when they press SOS") ·
+  *More* — Settings, Quick exit.
+- **Home:** greeting + "You're not alone. Stay safe.", status banners, **SOS**, a *safety setup* checklist
+  (contact added, Telegram linked, safety PIN set), **recent stories**, and the helplines **with a description
+  of when to call each** (7711 = talk/referral about violence or fear, 991 = danger right now).
 Contextual banners appear at the top: *active trip (due at hh:mm)*, *no contacts yet — add one*, *offline*.
 If an SOS is still active (e.g. app was closed), the app reopens straight into the SOS screen.
 
@@ -249,7 +257,7 @@ Tone: efficient, clear, calm. Admins handle distressing content — consider how
 
 | # | Constraint | Why |
 |---|---|---|
-| 1 | Quick exit on every app screen, one tap | Someone may grab or look at her phone |
+| 1 | Quick exit always reachable (now: side drawer) | Someone may grab or look at her phone |
 | 2 | SOS needs a hold + 5 s cancel window | Avoid false alarms |
 | 3 | Ending SOS / trips needs the Safety PIN | An attacker can't cancel her alert |
 | 4 | Duress PIN result must look identical to a normal end | The attacker must not know |

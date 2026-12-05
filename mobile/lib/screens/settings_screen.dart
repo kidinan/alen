@@ -37,7 +37,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     return Scaffold(
-      appBar: AppBar(title: Text(tr('settings_title')), actions: const [QuickExitButton()]),
+      appBar: AppBar(title: Text(tr('settings_title'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text(tr('language'), style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -154,7 +154,7 @@ class _PinsScreenState extends State<PinsScreen> {
   Widget build(BuildContext context) {
     final has = context.watch<AppState>().hasSafetyPin;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('pins_title')), actions: const [QuickExitButton()]),
+      appBar: AppBar(title: Text(tr('pins_title'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         InfoBanner(tr('pins_body'), icon: Icons.shield_outlined),
         const SizedBox(height: 20),
