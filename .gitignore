@@ -11,3 +11,4 @@ build/
 # Firebase config (per project; keep out of git)
 mobile/android/app/google-services.json
 mobile/android/.kotlin/
+pitch/work/

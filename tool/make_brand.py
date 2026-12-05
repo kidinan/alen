@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""ALEN logo: a white map pin with a coral heart, on plum — "a place where someone cares" (አለን = "we are here").
+"""ALEN logo: an open ring around a coral dot, on plum — "we are here" (አለን): people gathered around her,
+with a gap at the bottom so help can reach her. Deliberately minimal and discreet: to someone glancing at her
+phone it does not read as a "safety app". (Earlier version: a map pin with a heart — see git history.)
 
 One geometry, every size. Run from the repo root:   python3 tool/make_brand.py
 Writes:
@@ -22,37 +24,24 @@ CORAL = (0xE7, 0x83, 0x6C)
 WHITE = (255, 255, 255)
 
 # Geometry on a 1024 canvas.
-CX, CY, R, TIP = 512, 440, 225, 830          # pin head circle + tip of the pin
-HEART_C, HEART_R, HEART_DX, HEART_TIP = 420, 60, 52, 548  # heart: two lobes + bottom point
-CORNER = 230                                   # app-icon corner radius
+CX, CY = 512, 512           # centre of the ring
+RING_R, RING_W = 270, 74    # outer radius and thickness of the ring
+GAP_FROM, GAP_TO = 55, 125  # the opening at the bottom, in degrees (0 = right, clockwise)
+DOT_R, DOT_DY = 95, -20     # her: the coral dot, slightly above centre
+CORNER = 230                # app-icon corner radius
+MARK_TOP, MARK_BOTTOM = CY - RING_R, CY + RING_R
 
 
-def tangents():
-    d = TIP - CY
-    th = math.acos(R / d)
-    return (CX - R * math.sin(th), CY + R * math.cos(th)), (CX + R * math.sin(th), CY + R * math.cos(th))
-
-
-def heart_poly():
-    l = (CX - HEART_DX - HEART_R, HEART_C)
-    r = (CX + HEART_DX + HEART_R, HEART_C)
-    # tangent points on the lower half of each lobe, so the sides run smoothly into the point
-    a = math.radians(40)
-    l = (CX - HEART_DX - HEART_R * math.cos(a), HEART_C + HEART_R * math.sin(a))
-    r = (CX + HEART_DX + HEART_R * math.cos(a), HEART_C + HEART_R * math.sin(a))
-    return [l, (CX - HEART_DX, HEART_C), (CX + HEART_DX, HEART_C), r, (CX, HEART_TIP)]
-
-
-def draw_mark(d: ImageDraw.ImageDraw, s: float, ox: float, oy: float, pin=WHITE, heart=CORAL):
-    """Pin + heart, scaled by s and offset by (ox, oy). heart=None punches a hole (transparent)."""
+def draw_mark(d: ImageDraw.ImageDraw, s: float, ox: float, oy: float, ring=WHITE, dot=CORAL):
+    """Ring + dot, scaled by s and offset by (ox, oy)."""
     P = lambda x, y: (ox + x * s, oy + y * s)
-    (lx, ly), (rx, ry) = tangents()
-    d.ellipse([P(CX - R, CY - R), P(CX + R, CY + R)], fill=pin)
-    d.polygon([P(lx, ly), P(rx, ry), P(CX, TIP)], fill=pin)
-    hc = heart if heart is not None else (0, 0, 0, 0)
-    for dx in (-HEART_DX, HEART_DX):
-        d.ellipse([P(CX + dx - HEART_R, HEART_C - HEART_R), P(CX + dx + HEART_R, HEART_C + HEART_R)], fill=hc)
-    d.polygon([P(x, y) for x, y in heart_poly()], fill=hc)
+    d.arc([P(CX - RING_R, CY - RING_R), P(CX + RING_R, CY + RING_R)], start=GAP_TO, end=GAP_FROM, fill=ring,
+          width=max(1, round(RING_W * s)))
+    mid = RING_R - RING_W / 2
+    for ang in (GAP_FROM, GAP_TO):  # round ends
+        x, y = CX + mid * math.cos(math.radians(ang)), CY + mid * math.sin(math.radians(ang))
+        d.ellipse([P(x - RING_W / 2, y - RING_W / 2), P(x + RING_W / 2, y + RING_W / 2)], fill=ring)
+    d.ellipse([P(CX - DOT_R, CY + DOT_DY - DOT_R), P(CX + DOT_R, CY + DOT_DY + DOT_R)], fill=dot)
 
 
 def gradient(size):
@@ -91,33 +80,31 @@ def foreground(size):
     """Adaptive-icon foreground: the mark inside the 66/108 safe zone, transparent around it."""
     big = size * SS
     out = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    s = big / 1024 * 0.9
-    draw_mark(ImageDraw.Draw(out), s, big / 2 - 512 * s, big / 2 - 520 * s)
+    s = big / 1024 * 0.95
+    draw_mark(ImageDraw.Draw(out), s, big / 2 - CX * s, big / 2 - CY * s)
     return out.resize((size, size), Image.LANCZOS)
 
 
 def silhouette(size, pad=0.06):
-    """White pin with the heart cut out — for notification and monochrome (themed) icons."""
+    """All-white ring + dot — for notification and monochrome (themed) icons."""
     big = size * SS
     out = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    span = TIP - (CY - R)  # tallest dimension
-    s = big * (1 - 2 * pad) / span
-    draw_mark(ImageDraw.Draw(out), s, big / 2 - CX * s, big * pad - (CY - R) * s, heart=None)
+    s = big * (1 - 2 * pad) / (MARK_BOTTOM - MARK_TOP)
+    draw_mark(ImageDraw.Draw(out), s, big / 2 - CX * s, big * pad - MARK_TOP * s, dot=WHITE)
     return out.resize((size, size), Image.LANCZOS)
 
 
 def svg():
-    (lx, ly), (rx, ry) = tangents()
-    hp = " ".join(f"{x:.1f},{y:.1f}" for x, y in heart_poly())
-    lobes = "".join(
-        f'<circle cx="{CX + dx}" cy="{HEART_C}" r="{HEART_R}" fill="#E7836C"/>' for dx in (-HEART_DX, HEART_DX))
+    mid = RING_R - RING_W / 2
+    pt = lambda ang: (CX + mid * math.cos(math.radians(ang)), CY + mid * math.sin(math.radians(ang)))
+    (x1, y1), (x2, y2) = pt(GAP_TO), pt(GAP_FROM)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="ALEN">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
     <stop offset="0" stop-color="#A0628F"/><stop offset=".55" stop-color="#7A2156"/><stop offset="1" stop-color="#55133B"/>
   </linearGradient></defs>
   <rect width="1024" height="1024" rx="{CORNER}" fill="url(#g)"/>
-  <path d="M{lx:.1f} {ly:.1f} A{R} {R} 0 1 1 {rx:.1f} {ry:.1f} L{CX} {TIP} Z" fill="#fff"/>
-  {lobes}<polygon points="{hp}" fill="#E7836C"/>
+  <path d="M{x1:.1f} {y1:.1f} A{mid:.1f} {mid:.1f} 0 1 1 {x2:.1f} {y2:.1f}" fill="none" stroke="#fff" stroke-width="{RING_W}" stroke-linecap="round"/>
+  <circle cx="{CX}" cy="{CY + DOT_DY}" r="{DOT_R}" fill="#E7836C"/>
 </svg>
 '''
 
