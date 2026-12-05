@@ -64,7 +64,7 @@ class _NoticeTile extends StatelessWidget {
   (IconData, Color) get _look {
     final p = n.payload ?? '';
     if (p.startsWith('zone') || (n.urgent && p.isEmpty)) return (Icons.warning_amber_rounded, AlenColors.coral);
-    if (p == 'trip') return (Icons.local_taxi_outlined, AlenColors.plum);
+    if (p.startsWith('trip')) return (Icons.local_taxi_outlined, AlenColors.plum);
     if (p == 'guardian' || p.startsWith('sos')) return (Icons.volunteer_activism_outlined, AlenColors.danger);
     if (p.startsWith('story')) return (Icons.auto_stories_outlined, AlenColors.plumSoft);
     return (Icons.notifications_none_rounded, AlenColors.plumSoft);

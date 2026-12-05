@@ -162,3 +162,24 @@ create table if not exists audit_log (
   detail     jsonb,
   created_at timestamptz not null default now()
 );
+
+-- ── Dec 2026 review: guardian vetting, tiered SOS radius, admin control of map zones ─────────────
+-- Guardian application: real details an admin can verify (name, phone, area, organisation, a referee,
+-- signed code of conduct). guardian_checks = what the admin actually verified before approving.
+alter table app_profile add column if not exists guardian_application jsonb;
+alter table app_profile add column if not exists guardian_checks jsonb not null default '{}';
+alter table app_profile add column if not exists guardian_reviewed_by text;
+alter table app_profile add column if not exists guardian_reviewed_at timestamptz;
+
+-- SOS first alerts only the closest guardians; if nobody accepts in time the circle grows once.
+alter table sos add column if not exists expanded_at timestamptz;
+
+-- Admin can hide a crowd zone (false or malicious reports, a private home, a named business).
+create table if not exists zone_override (
+  cell        text not null,
+  time_band   text not null,
+  reason      text,
+  hidden_by   text,
+  created_at  timestamptz not null default now(),
+  primary key (cell, time_band)
+);

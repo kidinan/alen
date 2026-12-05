@@ -67,6 +67,7 @@ export async function zonesNear(center: LatLng, radiusM: number, band?: TimeBand
       where created_at > now() - make_interval(days => $4)
         and ST_DWithin(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
         and ($5::text is null or time_band = $5)
+        and not exists (select 1 from zone_override o where o.cell = place_report.cell and o.time_band = place_report.time_band)
       group by cell, time_band`,
     [center.lng, center.lat, radiusM, env.zoneMaxAgeDays, band ?? null],
   );

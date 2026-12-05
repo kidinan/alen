@@ -112,20 +112,24 @@ export async function alertContacts(userId: string, text: string): Promise<{ sen
     const viaTelegram = !!c.telegram_chat_id && (await telegramSend(c.telegram_chat_id, text));
     let viaSms = false;
     if (c.phone && (!viaTelegram || env.smsAlsoWhenTelegram)) {
-      if (smsEnabled()) {
-        const r = await sendSms(c.phone, text);
-        await log({ channel: "sms", recipient: `sms:${c.phone}`, body: text, ok: r.ok, error: r.ok ? undefined : `${r.provider}: ${r.error}` });
-        viaSms = r.ok;
-      } else {
-        await log({ channel: "sms_simulated", recipient: `sms:${c.phone}`, body: text, ok: true, error: "no SMS provider configured" });
-        viaSms = true; // counted for the demo; the Outbox shows it was simulated
-      }
+      viaSms = await smsTo(c.phone, text);
     } else if (!viaTelegram && !c.phone) {
       await log({ channel: "console", recipient: `contact:${c.name}`, body: text, ok: false, error: "no Telegram link and no phone number" });
     }
     if (viaTelegram || viaSms) sent++;
   }
   return { sent, total: contacts.length };
+}
+
+/** Send one SMS (or record it as simulated when no provider is configured) and log it to the Outbox. */
+export async function smsTo(phone: string, text: string): Promise<boolean> {
+  if (!smsEnabled()) {
+    await log({ channel: "sms_simulated", recipient: `sms:${phone}`, body: text, ok: true, error: "no SMS provider configured" });
+    return true; // counted for the demo; the Outbox shows it was simulated
+  }
+  const r = await sendSms(phone, text);
+  await log({ channel: "sms", recipient: `sms:${phone}`, body: text, ok: r.ok, error: r.ok ? undefined : `${r.provider}: ${r.error}` });
+  return r.ok;
 }
 
 export function mapsLink(lat: number, lng: number) {

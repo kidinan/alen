@@ -9,11 +9,13 @@ class FakeCall {
   static DateTime? scheduledFor;
   static String? _currentId;
   static final answered = StreamController<String>.broadcast(); // caller name
+  static String number = ''; // number shown under the name (display only, never dialled)
 
   static void init() {
     FlutterCallkitIncoming.onEvent.listen((CallEvent? event) {
       switch (event) {
         case CallEventActionCallAccept(:final callKitParams):
+          number = callKitParams.handle ?? number;
           answered.add(callKitParams.nameCaller ?? '');
         case CallEventActionCallDecline() || CallEventActionCallEnded() || CallEventActionCallTimeout():
           _currentId = null;
@@ -23,10 +25,10 @@ class FakeCall {
     });
   }
 
-  static void schedule(String callerName, Duration delay) {
+  static void schedule(String callerName, String callerNumber, Duration delay) {
     cancel();
     scheduledFor = DateTime.now().add(delay);
-    _timer = Timer(delay, () => ringNow(callerName));
+    _timer = Timer(delay, () => ringNow(callerName, callerNumber));
   }
 
   static void cancel() {
@@ -35,7 +37,17 @@ class FakeCall {
     scheduledFor = null;
   }
 
-  static Future<void> ringNow(String callerName) async {
+  /// A random, realistic-looking Ethiopian mobile number for the call screen (display only).
+  static String randomNumber() {
+    final r = DateTime.now().microsecondsSinceEpoch;
+    String d(int n, int seed) => List.generate(n, (i) => ((seed ~/ (i + 3) + i * 7) % 10).toString()).join();
+    final mid = d(3, r ~/ 7);
+    final end = d(4, r ~/ 13);
+    return '+251 9${(r % 2 == 0) ? '1' : '2'} $mid $end';
+  }
+
+  static Future<void> ringNow(String callerName, [String? callerNumber]) async {
+    number = (callerNumber ?? '').trim();
     _timer = null;
     scheduledFor = null;
     final id = DateTime.now().millisecondsSinceEpoch.toString();
@@ -44,7 +56,7 @@ class FakeCall {
       id: id,
       nameCaller: callerName,
       appName: 'Phone',
-      handle: callerName,
+      handle: number.isEmpty ? callerName : number,
       type: 0, // audio
       duration: 45000,
       android: const AndroidParams(
@@ -52,9 +64,10 @@ class FakeCall {
         textDecline: 'Decline',
         isCustomNotification: true,
         isShowLogo: false,
+        isShowCallID: true, // shows the number under the name, like a real incoming call
         ringtonePath: 'system_ringtone_default',
-        backgroundColor: '#2A2233',
-        actionColor: '#5E9C76',
+        backgroundColor: '#1F2125',
+        actionColor: '#2E7D32',
         textColor: '#ffffff',
         incomingCallNotificationChannelName: 'Incoming call',
         isShowFullLockedScreen: true,

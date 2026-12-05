@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
@@ -25,8 +25,11 @@ class Notifications {
     fullScreenIntent: true,
     playSound: true,
     enableVibration: true,
+    // On the lock screen show only "ALEN" — someone glancing at her phone must not read "SOS" or "did you arrive?".
+    visibility: NotificationVisibility.private,
   );
-  static const _default = AndroidNotificationDetails('alen_default', 'ALEN', importance: Importance.defaultImportance);
+  static const _default = AndroidNotificationDetails('alen_default', 'ALEN',
+      importance: Importance.defaultImportance, visibility: NotificationVisibility.private);
 
   static Future<void> init() async {
     await loadHistory();
@@ -42,8 +45,12 @@ class Notifications {
     if (launch?.didNotificationLaunchApp == true) {
       Future.delayed(const Duration(milliseconds: 800), () => taps.add(launch!.notificationResponse?.payload ?? ''));
     }
+    await recordDuePrompts();
+    _lifecycle ??= AppLifecycleListener(onResume: recordDuePrompts);
     await _initPush();
   }
+
+  static AppLifecycleListener? _lifecycle;
 
   static Future<bool> requestPermission() async {
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -71,8 +78,8 @@ class Notifications {
     } catch (_) {}
   }
 
-  static Future<void> record(String title, String body, {String? payload, bool urgent = false}) async {
-    final item = NoticeItem(title: title, body: body, payload: payload, urgent: urgent, at: DateTime.now());
+  static Future<void> record(String title, String body, {String? payload, bool urgent = false, DateTime? at}) async {
+    final item = NoticeItem(title: title, body: body, payload: payload, urgent: urgent, at: at ?? DateTime.now());
     history.value = [item, ...history.value].take(50).toList();
     unread.value = unread.value + 1;
     final prefs = await SharedPreferences.getInstance();
@@ -110,6 +117,7 @@ class Notifications {
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
           payload: 'trip',
         );
+        await _rememberPrompt(at, tr('notif_trip_title'), '${tr('notif_trip_body')} (${i + 1}/$max)');
       } catch (e) {
         debugPrint('schedule failed: $e');
       }
@@ -120,6 +128,40 @@ class Notifications {
     for (final id in _tripIds) {
       await _plugin.cancel(id: id);
     }
+    await recordDuePrompts(); // prompts that already rang stay in the bell list
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_promptKey);
+  }
+
+  // Scheduled prompts are shown by Android while the app may be closed, so they never pass through show().
+  // We remember when each one is due and add it to the bell list once that time has passed.
+  static const _promptKey = 'trip_prompt_due';
+
+  static Future<void> _rememberPrompt(DateTime at, String title, String body) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = List<String>.from(prefs.getStringList(_promptKey) ?? const []);
+    list.add(jsonEncode({'at': at.millisecondsSinceEpoch, 'title': title, 'body': body}));
+    await prefs.setStringList(_promptKey, list);
+  }
+
+  static Future<void> recordDuePrompts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_promptKey) ?? const [];
+    if (list.isEmpty) return;
+    final now = DateTime.now();
+    final keep = <String>[];
+    for (final raw in list) {
+      try {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        final at = DateTime.fromMillisecondsSinceEpoch(j['at'] as int);
+        if (at.isAfter(now)) {
+          keep.add(raw);
+        } else {
+          await record(j['title'] ?? '', j['body'] ?? '', payload: 'trip', urgent: true, at: at);
+        }
+      } catch (_) {}
+    }
+    await prefs.setStringList(_promptKey, keep);
   }
 
   // ── Firebase Cloud Messaging (optional: needs google-services.json via `flutterfire configure`) ──
@@ -133,11 +175,11 @@ class Notifications {
         final kind = data['kind'] ?? '';
         final urgent = kind == 'trip_prompt' || kind.startsWith('sos');
         show(DateTime.now().millisecondsSinceEpoch ~/ 1000 % 100000, title ?? 'ALEN', body ?? '',
-            urgent: urgent, payload: kind == 'sos_nearby' ? 'guardian' : (kind.startsWith('trip') ? 'trip' : kind));
+            urgent: urgent, payload: kind);
       });
       firebase.onTap((data) {
         final kind = data['kind'] ?? '';
-        taps.add(kind == 'sos_nearby' ? 'guardian' : (kind.startsWith('trip') ? 'trip' : kind));
+        taps.add(kind);
       });
     } catch (e) {
       debugPrint('push disabled: $e');

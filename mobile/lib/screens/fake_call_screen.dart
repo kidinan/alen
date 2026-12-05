@@ -18,6 +18,7 @@ class FakeCallScreen extends StatefulWidget {
 
 class _FakeCallScreenState extends State<FakeCallScreen> {
   final nameCtrl = TextEditingController();
+  final numberCtrl = TextEditingController();
   int delay = 30;
   Timer? _tick;
 
@@ -39,6 +40,7 @@ class _FakeCallScreenState extends State<FakeCallScreen> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     nameCtrl.text = prefs.getString('fake_caller') ?? tr('fake_presets').split('|').first;
+    numberCtrl.text = prefs.getString('fake_number') ?? FakeCall.randomNumber();
     if (!(prefs.getBool('fake_guide_seen') ?? false)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _guide(first: true));
     }
@@ -62,11 +64,13 @@ class _FakeCallScreenState extends State<FakeCallScreen> {
   Future<void> _schedule() async {
     final name = nameCtrl.text.trim().isEmpty ? tr('fake_presets').split('|').first : nameCtrl.text.trim();
     final prefs = await SharedPreferences.getInstance();
+    final number = numberCtrl.text.trim();
     await prefs.setString('fake_caller', name);
+    await prefs.setString('fake_number', number);
     if (delay == 0) {
-      await FakeCall.ringNow(name);
+      await FakeCall.ringNow(name, number);
     } else {
-      FakeCall.schedule(name, Duration(seconds: delay));
+      FakeCall.schedule(name, number, Duration(seconds: delay));
       if (mounted) toast(context, tr('fake_scheduled', {'time': _label(delay)}));
     }
     setState(() {});
@@ -106,6 +110,17 @@ class _FakeCallScreenState extends State<FakeCallScreen> {
         ]),
         const SizedBox(height: 8),
         TextField(controller: nameCtrl, decoration: const InputDecoration(prefixIcon: Icon(Icons.person_outline))),
+        const SizedBox(height: 12),
+        TextField(
+          controller: numberCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: InputDecoration(
+            labelText: tr('fake_number'),
+            helperText: tr('fake_number_hint'),
+            prefixIcon: const Icon(Icons.dialpad),
+            suffixIcon: IconButton(icon: const Icon(Icons.casino_outlined), onPressed: () => setState(() => numberCtrl.text = FakeCall.randomNumber())),
+          ),
+        ),
         const SizedBox(height: 20),
         Text(tr('fake_when'), style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -160,40 +175,57 @@ class _InCallScreenState extends State<InCallScreen> {
   @override
   Widget build(BuildContext context) {
     final name = widget.caller.isEmpty ? tr('fake_presets').split('|').first : widget.caller;
+    final number = FakeCall.number;
+    // Looks like the phone's own dialer: neutral grey avatar with a person silhouette, name, "Mobile · number",
+    // call timer, the usual button grid and a red end button. No app colours, no ALEN branding.
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: AlenColors.ink,
+        backgroundColor: const Color(0xFF1F2125),
         body: SafeArea(
           child: Column(children: [
-            const SizedBox(height: 60),
-            CircleAvatar(
-              radius: 48,
-              backgroundColor: AlenColors.plumSoft,
-              child: Text(name.characters.first.toUpperCase(), style: const TextStyle(fontSize: 40, color: Colors.white)),
+            const SizedBox(height: 56),
+            Container(
+              width: 104,
+              height: 104,
+              decoration: const BoxDecoration(color: Color(0xFF5F6368), shape: BoxShape.circle),
+              child: const Icon(Icons.person, size: 72, color: Color(0xFFDADCE0)),
             ),
             const SizedBox(height: 20),
-            Text(name, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 8),
-            Text(fmtDuration(DateTime.now().difference(_started)), style: const TextStyle(color: Colors.white70, fontSize: 18)),
+            Text(name, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w400)),
+            if (number.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text('${tr('call_mobile')}  $number', style: const TextStyle(color: Colors.white70, fontSize: 16, letterSpacing: 0.3)),
+            ],
+            const SizedBox(height: 10),
+            Text(fmtDuration(DateTime.now().difference(_started)), style: const TextStyle(color: Colors.white70, fontSize: 17)),
             const Spacer(),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              _btn(muted ? Icons.mic_off : Icons.mic_none, tr('call_mute'), muted, () => setState(() => muted = !muted)),
-              _btn(Icons.dialpad, tr('call_keypad'), false, () {}),
-              _btn(Icons.volume_up_outlined, tr('call_speaker'), speaker, () => setState(() => speaker = !speaker)),
-            ]),
-            const SizedBox(height: 48),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(children: [
+                Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  _btn(Icons.fiber_manual_record_outlined, tr('call_record'), false, () {}),
+                  _btn(Icons.pause, tr('call_hold'), false, () {}),
+                  _btn(Icons.person_add_alt, tr('call_add'), false, () {}),
+                ]),
+                const SizedBox(height: 22),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  _btn(muted ? Icons.mic_off : Icons.mic_none, tr('call_mute'), muted, () => setState(() => muted = !muted)),
+                  _btn(Icons.dialpad, tr('call_keypad'), false, () {}),
+                  _btn(Icons.volume_up_outlined, tr('call_speaker'), speaker, () => setState(() => speaker = !speaker)),
+                ]),
+              ]),
+            ),
+            const SizedBox(height: 44),
             GestureDetector(
               onTap: _end,
               child: Container(
-                width: 76,
-                height: 76,
+                width: 72,
+                height: 72,
                 decoration: const BoxDecoration(color: Color(0xFFE53935), shape: BoxShape.circle),
-                child: const Icon(Icons.call_end, color: Colors.white, size: 36),
+                child: const Icon(Icons.call_end, color: Colors.white, size: 34),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(tr('call_end'), style: const TextStyle(color: Colors.white70)),
             const SizedBox(height: 48),
           ]),
         ),
@@ -209,7 +241,7 @@ class _InCallScreenState extends State<InCallScreen> {
             width: 64,
             height: 64,
             decoration: BoxDecoration(color: on ? Colors.white : Colors.white12, shape: BoxShape.circle),
-            child: Icon(icon, color: on ? AlenColors.ink : Colors.white, size: 28),
+            child: Icon(icon, color: on ? const Color(0xFF1F2125) : Colors.white, size: 28),
           ),
         ),
         const SizedBox(height: 6),

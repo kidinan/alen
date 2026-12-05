@@ -9,6 +9,8 @@ import 'screens/fake_call_screen.dart';
 import 'screens/guardian_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/shell.dart';
+import 'screens/sos_screen.dart';
+import 'screens/stories_screen.dart';
 import 'screens/trip_screen.dart';
 import 'services/fake_call.dart';
 import 'services/notifications.dart';
@@ -31,17 +33,33 @@ Future<void> main() async {
   // notifications after the session exists so the push token can be registered
   Notifications.init();
 
-  Notifications.taps.stream.listen((payload) {
-    final nav = navigatorKey.currentState;
-    if (nav == null) return;
-    if (payload == 'trip') nav.push(MaterialPageRoute(builder: (_) => const TripScreen()));
-    if (payload == 'guardian') nav.push(MaterialPageRoute(builder: (_) => const GuardianScreen()));
-  });
+  Notifications.taps.stream.listen((payload) => _openFromNotification(state, payload));
   FakeCall.answered.stream.listen((caller) {
     navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => InCallScreen(caller: caller)));
   });
 
   runApp(ChangeNotifierProvider.value(value: state, child: const AlenApp()));
+}
+
+/// Opens the screen a notification belongs to. Works for every prompt (1/3, 2/3, 3/3), from the bell list,
+/// and when the tap launched the app: if the app is not ready yet (still loading / onboarding) it retries.
+/// Always returns to the main screen first, so repeated taps never stack several copies of the same page.
+void _openFromNotification(AppState state, String payload, [int attempt = 0]) {
+  final Widget? screen = switch (payload) {
+    'trip' || 'trip_prompt' || 'trip_alert' => const TripScreen(),
+    'guardian' || 'sos_nearby' => const GuardianScreen(),
+    'sos_update' => state.activeSosId != null ? SosScreen(resumeId: state.activeSosId) : null,
+    'story_status' => const StoriesScreen(),
+    _ => null,
+  };
+  if (screen == null) return;
+  final nav = navigatorKey.currentState;
+  if (nav == null || !state.ready || !state.onboarded) {
+    if (attempt < 30) Future.delayed(const Duration(milliseconds: 300), () => _openFromNotification(state, payload, attempt + 1));
+    return;
+  }
+  nav.popUntil((r) => r.isFirst);
+  nav.push(MaterialPageRoute(builder: (_) => screen));
 }
 
 class AlenApp extends StatelessWidget {

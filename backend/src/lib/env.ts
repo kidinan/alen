@@ -50,6 +50,14 @@ export const env = {
   zoneMinReporters: num("ZONE_MIN_REPORTERS", 3),
   zoneMaxAgeDays: num("ZONE_MAX_AGE_DAYS", 60),
 
-  sosRadiusM: num("SOS_RADIUS_M", 2000),
-  guardianAreaMaxAgeMin: num("GUARDIAN_AREA_MAX_AGE_MIN", 60),
+  // SOS reaches only guardians close enough to walk there: the nearest few within SOS_RADIUS_M first.
+  // If none accepts within SOS_EXPAND_AFTER_SEC, the circle grows once to SOS_EXPAND_RADIUS_M.
+  sosRadiusM: num("SOS_RADIUS_M", 1000),
+  sosMaxGuardians: num("SOS_MAX_GUARDIANS", 5),
+  sosExpandRadiusM: num("SOS_EXPAND_RADIUS_M", 2000),
+  sosExpandAfterSec: num("SOS_EXPAND_AFTER_SEC", 120),
+  // A guardian whose area is older than this is treated as not nearby (the app refreshes it every 10 min).
+  guardianAreaMaxAgeMin: num("GUARDIAN_AREA_MAX_AGE_MIN", 30),
+  // Delete old outbox entries and trip locations (privacy: keep as little location history as possible).
+  retentionDays: num("RETENTION_DAYS", 30),
 };

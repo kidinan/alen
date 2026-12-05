@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../i18n.dart';
+import '../services/guardian_presence.dart';
 import '../services/notifications.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -35,7 +36,10 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final s = context.read<AppState>();
-      s.refresh();
+      s.refresh().then((_) {
+        // an on-duty guardian keeps sharing her rough area while the app is open, on any screen
+        if (s.guardianStatus == 'approved' && s.guardianAvailable && !GuardianPresence.running) GuardianPresence.start();
+      });
       if (s.activeSosId != null) {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => SosScreen(resumeId: s.activeSosId)));
       }

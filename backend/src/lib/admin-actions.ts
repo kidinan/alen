@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { auth } from "./auth";
 import { q, audit } from "./db";
 import { adminDecide } from "./stories";
+import { GUARDIAN_CHECKS } from "./guardian";
 
 async function admin() {
   const s = await auth.api.getSession({ headers: await headers() });
@@ -27,14 +28,24 @@ export async function setGuardianStatus(form: FormData) {
   const a = await admin();
   const userId = String(form.get("userId"));
   const status = String(form.get("status"));
-  if (!["approved", "rejected", "suspended"].includes(status)) return;
+  if (!["approved", "rejected", "suspended", "save"].includes(status)) return;
+  const checks: Record<string, boolean | string> = {};
+  for (const [key] of GUARDIAN_CHECKS) checks[key] = form.get(`check_${key}`) === "on";
+  const reviewNote = String(form.get("reviewNote") ?? "").trim().slice(0, 500);
+  if (reviewNote) checks.note = reviewNote;
+  if (status === "approved" && !GUARDIAN_CHECKS.every(([key]) => checks[key] === true)) {
+    redirect(`/admin/guardians?err=checks&id=${encodeURIComponent(userId)}`);
+  }
   await q(
-    `update app_profile set guardian_status = $2,
-            guardian_available = case when $2 = 'approved' then guardian_available else false end,
-            updated_at = now() where user_id = $1`,
-    [userId, status],
+    `update app_profile set guardian_checks = $3,
+            guardian_status = case when $2 = 'save' then guardian_status else $2 end,
+            guardian_available = case when $2 in ('approved','save') then guardian_available else false end,
+            guardian_area = case when $2 in ('approved','save') then guardian_area else null end,
+            guardian_reviewed_by = $4, guardian_reviewed_at = now(), updated_at = now()
+      where user_id = $1`,
+    [userId, status, JSON.stringify(checks), a.id],
   );
-  await audit(a.id, `guardian.${status}`, userId);
+  await audit(a.id, `guardian.${status}`, userId, checks);
   revalidatePath("/admin/guardians");
   revalidatePath("/admin");
 }
@@ -110,4 +121,25 @@ export async function sendTestSms(form: FormData) {
   );
   await audit(a.id, "sms_test", phone, { ok: r.ok, provider: r.provider });
   redirect(r.ok ? "/admin?sms=ok" : "/admin?sms=fail&err=" + encodeURIComponent(`${r.provider}: ${r.error ?? ""}`.slice(0, 160)));
+}
+
+/** Hide a crowd zone (false/malicious reports, a private home, a named business) or show it again. */
+export async function setZoneHidden(form: FormData) {
+  const a = await admin();
+  const cell = String(form.get("cell") ?? "");
+  const band = String(form.get("band") ?? "");
+  if (!/^-?\d+:-?\d+$/.test(cell) || !["morning", "day", "evening", "night"].includes(band)) return;
+  if (form.get("hide") === "1") {
+    const reason = String(form.get("reason") ?? "").trim().slice(0, 200) || null;
+    await q(
+      `insert into zone_override (cell, time_band, reason, hidden_by) values ($1, $2, $3, $4)
+       on conflict (cell, time_band) do update set reason = excluded.reason, hidden_by = excluded.hidden_by, created_at = now()`,
+      [cell, band, reason, a.id],
+    );
+    await audit(a.id, "zone.hide", `${cell}/${band}`, { reason });
+  } else {
+    await q("delete from zone_override where cell = $1 and time_band = $2", [cell, band]);
+    await audit(a.id, "zone.show", `${cell}/${band}`);
+  }
+  revalidatePath("/admin/zones");
 }

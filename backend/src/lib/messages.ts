@@ -46,6 +46,12 @@ const M = {
     am: "በግምት {distance} ርቀት። ከሰው ጋር ሂጂ፣ መጀመሪያ 991 ደውዪ፣ አትጋፈጪ።",
     om: "Gara {distance} fagaatti. Nama wajjin deemi, dursa 991 bilbili, hin mormin.",
   },
+  // SMS to a guardian: no location and no name in the SMS — she opens the app to see the area.
+  sos_guardian_sms: {
+    en: "ALEN Guardian: a woman about {distance} from you pressed SOS. Open ALEN > Guardian volunteers to see where. Go with someone, call 991 first, never confront.",
+    am: "አለን ጠባቂ፦ ከአንቺ በግምት {distance} ርቀት ላይ ያለች ሴት የአደጋ ጥሪ ተጭናለች። ቦታውን ለማየት አለን > በጎ ፈቃደኛ ጠባቂዎች ክፈቺ። ከሰው ጋር ሂጂ፣ መጀመሪያ 991 ደውዪ፣ አትጋፈጪ።",
+    om: "Eegduu ALEN: dubartiin si irraa gara {distance} fagaattu SOS tuqxe. Bakka ishee arguuf ALEN > Eegdota fedhiin tajaajilan bani. Nama wajjin deemi, dursa 991 bilbili, hin mormin.",
+  },
   sos_helper_coming: {
     en: "A guardian is on the way. Stay where it is safest.",
     am: "አንድ ጠባቂ እየመጣች ነው። በጣም ደህና በሆነው ቦታ ቆዪ።",

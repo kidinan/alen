@@ -1,6 +1,6 @@
 import { env } from "./env";
 import { q, q1, audit } from "./db";
-import { alertContacts, mapsLink, pushToUser } from "./notify";
+import { alertContacts, mapsLink, pushToUser, smsTo } from "./notify";
 import { fmtDistance, t } from "./messages";
 import { getProfile } from "./profile";
 import { coarse, type LatLng } from "./geo";
@@ -53,35 +53,66 @@ export async function startSos(userId: string, loc: LatLng, tripId?: string) {
   const sosId = sos!.id;
   await audit(userId, "sos.start", sosId);
 
-  // Guardians: admin-approved, switched on, area fresh, within radius, not herself.
-  const guardians = await q<{ user_id: string; distance_m: number }>(
-    `select p.user_id, ST_Distance(p.guardian_area, s.location) as distance_m
-       from app_profile p, sos s
-      where s.id = $1
-        and p.guardian_status = 'approved' and p.guardian_available
-        and p.user_id <> s.user_id
-        and p.guardian_area is not null
-        and p.guardian_area_at > now() - make_interval(mins => $2)
-        and ST_DWithin(p.guardian_area, s.location, s.radius_m)
-      order by distance_m limit 20`,
-    [sosId, env.guardianAreaMaxAgeMin],
-  );
-  for (const g of guardians) {
-    await q("insert into sos_response (sos_id, guardian_id) values ($1, $2) on conflict do nothing", [sosId, g.user_id]);
-    const { locale } = await getProfile(g.user_id);
-    await pushToUser(g.user_id, {
-      title: t("sos_guardian_title", locale),
-      body: t("sos_guardian_body", locale, { distance: fmtDistance(g.distance_m) }),
-      data: { kind: "sos_nearby", sosId },
-    });
-  }
+  const guardiansNotified = await notifyGuardians(sosId, env.sosRadiusM);
 
   const profile = await getProfile(userId);
   const contacts = await alertContacts(
     userId,
     t("sos_contact", profile.locale, { name: profile.display_name || t("someone", profile.locale), location: mapsLink(loc.lat, loc.lng) }),
   );
-  return { id: sosId, guardiansNotified: guardians.length, contactsAlerted: contacts.sent, alreadyActive: false };
+  return { id: sosId, guardiansNotified, contactsAlerted: contacts.sent, alreadyActive: false };
+}
+
+/**
+ * Alert the closest guardians within radiusM who were not alerted yet for this SOS: admin-approved, on duty,
+ * area fresh, not herself. At most SOS_MAX_GUARDIANS per round, so a crowd of strangers never converges on her.
+ * Each gets an urgent push AND an SMS to the phone number the admin verified (works without the app open / push).
+ */
+async function notifyGuardians(sosId: string, radiusM: number): Promise<number> {
+  const guardians = await q<{ user_id: string; distance_m: number; locale: "am" | "en" | "om"; phone: string | null }>(
+    `select p.user_id, ST_Distance(p.guardian_area, s.location) as distance_m, p.locale,
+            p.guardian_application->>'phone' as phone
+       from app_profile p, sos s
+      where s.id = $1
+        and p.guardian_status = 'approved' and p.guardian_available
+        and p.user_id <> s.user_id
+        and p.guardian_area is not null
+        and p.guardian_area_at > now() - make_interval(mins => $2)
+        and ST_DWithin(p.guardian_area, s.location, $3)
+        and not exists (select 1 from sos_response r where r.sos_id = s.id and r.guardian_id = p.user_id)
+      order by distance_m limit $4`,
+    [sosId, env.guardianAreaMaxAgeMin, radiusM, env.sosMaxGuardians],
+  );
+  for (const g of guardians) {
+    await q("insert into sos_response (sos_id, guardian_id) values ($1, $2) on conflict do nothing", [sosId, g.user_id]);
+    const distance = fmtDistance(g.distance_m);
+    await pushToUser(g.user_id, {
+      title: t("sos_guardian_title", g.locale),
+      body: t("sos_guardian_body", g.locale, { distance }),
+      data: { kind: "sos_nearby", sosId },
+    });
+    if (g.phone) await smsTo(g.phone, t("sos_guardian_sms", g.locale, { distance }));
+  }
+  if (guardians.length) await audit(null, "sos.guardians_notified", sosId, { radiusM, n: guardians.length });
+  return guardians.length;
+}
+
+/**
+ * Called every minute by the scheduler: an SOS that nobody accepted within SOS_EXPAND_AFTER_SEC grows once
+ * to SOS_EXPAND_RADIUS_M. The UPDATE claims the row, so overlapping ticks never expand twice.
+ */
+export async function tickSos(): Promise<{ expanded: number; guardiansNotified: number }> {
+  const rows = await q<{ id: string; radius_m: number }>(
+    `update sos s set expanded_at = now(), radius_m = greatest(s.radius_m, $1)
+      where s.status = 'active' and s.expanded_at is null
+        and s.started_at < now() - make_interval(secs => $2)
+        and not exists (select 1 from sos_response r where r.sos_id = s.id and r.status in ('accepted','arrived'))
+      returning s.id, s.radius_m`,
+    [env.sosExpandRadiusM, env.sosExpandAfterSec],
+  );
+  let guardiansNotified = 0;
+  for (const r of rows) guardiansNotified += await notifyGuardians(r.id, r.radius_m);
+  return { expanded: rows.length, guardiansNotified };
 }
 
 export async function updateSosLocation(userId: string, id: string, loc: LatLng) {
@@ -175,8 +206,8 @@ export async function setGuardianPresence(userId: string, available: boolean, lo
   const c = loc ? coarse(loc) : null;
   await q(
     `update app_profile set guardian_available = $2,
-            guardian_area = case when $3::float8 is null then guardian_area else ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography end,
-            guardian_area_at = case when $3::float8 is null then guardian_area_at else now() end,
+            guardian_area = case when not $2 then null when $3::float8 is null then guardian_area else ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography end,
+            guardian_area_at = case when not $2 then null when $3::float8 is null then guardian_area_at else now() end,
             updated_at = now()
       where user_id = $1 and guardian_status = 'approved'`,
     [userId, available, c?.lat ?? null, c?.lng ?? null],

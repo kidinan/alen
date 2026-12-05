@@ -2,6 +2,19 @@ import { timingSafeEqual } from "node:crypto";
 import { HttpError, handle, json } from "@/lib/http";
 import { env } from "@/lib/env";
 import { tickTrips } from "@/lib/trips";
+import { tickSos } from "@/lib/sos";
+import { q } from "@/lib/db";
+
+// Privacy: once a trip or SOS is long over, drop where she was and the copies of messages we sent.
+async function cleanup() {
+  const days = env.retentionDays;
+  await q("delete from notification_log where created_at < now() - make_interval(days => $1)", [days]);
+  await q(
+    `update trip set last_location = null, last_location_at = null
+      where status <> 'active' and last_location is not null and coalesce(closed_at, due_at) < now() - make_interval(days => $1)`,
+    [days],
+  );
+}
 
 // Called every minute by a scheduler (Supabase pg_cron+pg_net, cron-job.org, or `npm run cron` locally).
 // Auth: header `x-cron-secret: <CRON_SHARED_SECRET>` or `Authorization: Bearer <CRON_SHARED_SECRET>`.
@@ -15,7 +28,10 @@ function authorized(req: Request) {
 
 async function run(req: Request) {
   if (!authorized(req)) throw new HttpError(401, "unauthorized");
-  return json({ ok: true, trips: await tickTrips() });
+  const trips = await tickTrips();
+  const sos = await tickSos();
+  if (new Date().getUTCMinutes() === 0) await cleanup(); // once an hour is plenty
+  return json({ ok: true, trips, sos });
 }
 
 export const POST = handle(run);

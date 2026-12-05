@@ -136,17 +136,41 @@ async function main() {
   // SOS + guardian
   const selam = await anonUser("Selam (demo guardian)");
   ok((await call(selam, "PUT", "/api/me/guardian", { available: true })).status === 403, "unapproved guardian cannot go on duty");
-  await call(selam, "POST", "/api/me/guardian", { note: "I live in Lideta and finished first-aid training (demo)" });
+  ok((await call(selam, "POST", "/api/me/guardian", { note: "I live in Lideta and finished first-aid training (demo)" })).status === 400,
+    "a guardian request without name, phone, referee and agreements is refused");
+  const application = (name: string, phone: string) => ({
+    fullName: name, phone, area: "Lideta (demo)", organisation: "Demo women's association",
+    referenceName: "Demo Referee", referencePhone: "0900000009",
+    note: "I live in Lideta and finished first-aid training (demo)",
+    agreeConduct: true, agreePrivacy: true, agreeVerification: true,
+  });
+  ok((await call(selam, "POST", "/api/me/guardian", application("Selam Demo", "0900000001"))).data?.guardianStatus === "pending",
+    "full guardian request goes to admin review");
   const selamId = (await call(selam, "GET", "/api/me")).data.userId;
+  // only this run's guardians are on duty, so the "closest few" rule is tested deterministically
+  await db(`update app_profile set guardian_available = false, guardian_area = null where guardian_status = 'approved'`);
   await db(`update app_profile set guardian_status = 'approved' where user_id = '${selamId}'`); // admin approval
   ok((await call(selam, "PUT", "/api/me/guardian", { available: true, location: { lat: 9.0121, lng: 38.7391 } })).status === 200, "approved guardian goes on duty");
+  // a second guardian ~1.5 km away: outside the first circle (1 km), inside the expanded one (2 km)
+  const meron = await anonUser("Meron (demo far guardian)");
+  await call(meron, "POST", "/api/me/guardian", application("Meron Demo", "0900000002"));
+  const meronId = (await call(meron, "GET", "/api/me")).data.userId;
+  await db(`update app_profile set guardian_status = 'approved' where user_id = '${meronId}'`);
+  await call(meron, "PUT", "/api/me/guardian", { available: true, location: { lat: 9.0240, lng: 38.7377 } });
 
   const sos = await call(hana, "POST", "/api/sos", { location: { lat: 9.0105, lng: 38.7377 } });
-  ok(sos.status === 201 && sos.data.guardiansNotified >= 1, "SOS notifies nearby guardians", sos.data);
+  ok(sos.status === 201 && sos.data.guardiansNotified === 1, "SOS first alerts only the closest guardian(s)", sos.data);
   const sosId = sos.data.id;
+  const smsLog = await db(`select 1 from notification_log where recipient = 'sms:+251900000001' and body like '%SOS%' and created_at > now() - interval '1 minute'`);
+  ok(smsLog.length === 1, "the guardian also gets an SMS (no location in it)");
+  ok(!(await call(meron, "GET", "/api/sos/guardian")).data.items.some((x: any) => x.id === sosId), "a guardian 1.5 km away is not alerted at first");
   let g = await call(selam, "GET", "/api/sos/guardian");
   const alert = g.data.items.find((x: any) => x.id === sosId);
   ok(alert && alert.exactLocation === false, "guardian sees only approximate area before accepting", alert);
+  await db(`update sos set started_at = now() - interval '5 minutes' where id = '${sosId}'`);
+  const tk = await tick();
+  ok(tk.sos?.expanded === 1 && (await call(meron, "GET", "/api/sos/guardian")).data.items.some((x: any) => x.id === sosId),
+    "nobody accepted in time → the circle grows and the farther guardian is alerted", tk);
   ok((await call(selam, "POST", `/api/sos/${sosId}/respond`, { status: "accepted" })).status === 200, "guardian accepts");
   g = await call(selam, "GET", "/api/sos/guardian");
   const accepted = g.data.items.find((x: any) => x.id === sosId);
@@ -166,6 +190,11 @@ async function main() {
   ok(zones.status === 200 && zones.data.items.some((z: any) => z.kind === "danger") && zones.data.items.some((z: any) => z.kind === "safe"),
     "zones near venue (demo data)", zones.data.items.length);
   ok(!zones.data.items.some((z: any) => z.reporters < 3), "places with fewer than 3 reporters are hidden");
+  const z0 = zones.data.items.find((z: any) => z.kind === "danger");
+  await db(`insert into zone_override (cell, time_band, reason) values ('${z0.cell}', '${z0.timeBand}', 'smoke test') on conflict do nothing`);
+  const zonesAfter = await call(hana, "GET", "/api/places/zones?lat=9.012&lng=38.737&radius=3000&band=night");
+  await db(`delete from zone_override where reason = 'smoke test'`);
+  ok(!zonesAfter.data.items.some((z: any) => z.cell === z0.cell && z.timeBand === z0.timeBand), "a zone hidden by an admin disappears from the map");
   const rep = await call(hana, "POST", "/api/places/reports", { location: { lat: 9.02, lng: 38.75 }, kind: "danger", category: "poor_lighting", timeBand: "night", note: "Very dark, call 0911223344" });
   ok(rep.status === 201 && rep.data.counted, "add a place report", rep.data);
   const rep2 = await call(hana, "POST", "/api/places/reports", { location: { lat: 9.02, lng: 38.75 }, kind: "danger", category: "poor_lighting", timeBand: "night" });
