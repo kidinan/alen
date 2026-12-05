@@ -42,7 +42,7 @@ async function anonUser(name: string) {
 const tick = () => call(null, "POST", "/api/cron/tick", undefined).then(() => fetch(`${BASE}/api/cron/tick`, { method: "POST", headers: { "x-cron-secret": CRON } }).then((r) => r.json()));
 const db = async (sql: string) => {
   const { Pool } = await import("pg");
-  const p = new Pool({ connectionString: envVal("DATABASE_URL") || "postgres://alen:alen@127.0.0.1:25432/alen" });
+  const p = new Pool({ connectionString: process.env.DATABASE_URL || envVal("DATABASE_URL") || "postgres://alen:alen@127.0.0.1:25432/alen" });
   try { return (await p.query(sql)).rows; } finally { await p.end(); }
 };
 
@@ -60,7 +60,37 @@ async function main() {
   // contacts
   ok((await call(hana, "POST", "/api/trips", { plate: "3-A12345", minutes: 1 })).data?.error === "add_emergency_contact_first", "trip needs a contact first");
   const c = await call(hana, "POST", "/api/contacts", { name: "Sister (demo)", phone: "+251900000000" });
-  ok(c.status === 201 && c.data.linkCode, "add emergency contact", c.data);
+  ok(c.status === 201 && c.data.id && c.data.telegramLinked === false, "add emergency contact", c.data);
+
+  // Telegram linking is verified: phone must match, a link works once, an old link stops working.
+  const WH = envVal("TELEGRAM_WEBHOOK_SECRET");
+  const tg = (update: unknown) =>
+    fetch(`${BASE}/api/telegram/webhook`, { method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": WH }, body: JSON.stringify(update) });
+  const code = async () => (await db(`select link_code from emergency_contact where id = '${c.data.id}'`))[0].link_code as string;
+  const linked = async () => (await db(`select telegram_chat_id from emergency_contact where id = '${c.data.id}'`))[0].telegram_chat_id;
+  ok((await fetch(`${BASE}/api/telegram/webhook`, { method: "POST", body: "{}" })).status === 401, "telegram webhook needs its secret");
+  const stranger = { id: 900000001, first_name: "Stranger" };
+  const sister = { id: 900000002, first_name: "Sister" };
+  const firstCode = await code();
+  await tg({ message: { chat: { id: stranger.id }, from: stranger, text: `/start ${firstCode}` } });
+  ok(!(await linked()), "opening a link alone does not link when a phone number is saved");
+  await tg({ message: { chat: { id: stranger.id }, from: stranger, contact: { phone_number: "+251911111111", user_id: stranger.id } } });
+  ok(!(await linked()), "a different phone number is refused (forwarded link)");
+  const rel = await call(hana, "POST", `/api/contacts/${c.data.id}/link`, {});
+  ok(rel.status === 200 && rel.data.telegramLink && (await code()) !== firstCode, "sharing again creates a fresh link");
+  await tg({ message: { chat: { id: stranger.id }, from: stranger, text: `/start ${firstCode}` } });
+  await tg({ message: { chat: { id: stranger.id }, from: stranger, contact: { phone_number: "+251900000000", user_id: stranger.id } } });
+  ok(!(await linked()), "the old link no longer works");
+  await tg({ message: { chat: { id: sister.id }, from: sister, text: `/start ${await code()}` } });
+  await tg({ message: { chat: { id: sister.id }, from: sister, contact: { phone_number: "0900000000", user_id: sister.id } } });
+  ok(String(await linked()) === String(sister.id), "the right person confirming the saved number is linked");
+  const after = await call(hana, "GET", "/api/contacts");
+  ok(after.data.items[0].telegramName === "Sister" && after.data.items[0].telegramLink === null, "app shows who linked; no link offered once linked", after.data.items[0]);
+  const used = await code();
+  await tg({ message: { chat: { id: stranger.id }, from: stranger, text: `/start ${used}` } });
+  ok(String(await linked()) === String(sister.id), "a linked contact cannot be taken over");
+  const un = await call(hana, "DELETE", `/api/contacts/${c.data.id}/link`);
+  ok(un.status === 200 && un.data.telegramLinked === false, "she can unlink a contact");
 
   // PINs
   ok((await call(hana, "PUT", "/api/me/pins", { safetyPin: "1234", duressPin: "1234" })).status === 400, "duress PIN must differ from safety PIN");

@@ -21,6 +21,22 @@ export const env = {
 
   orsApiKey: process.env.ORS_API_KEY || "",
 
+  // SMS to emergency contacts (see src/lib/sms.ts). Empty = simulated (recorded in the admin Outbox only).
+  //   android     — a team Android phone with the free "SMS Gateway for Android" app sends from its own SIM
+  //   africastalking — Africa's Talking (username "sandbox" = free test simulator, no real SMS)
+  //   twilio      — Twilio (trial can text your own verified number)
+  smsProvider: (process.env.SMS_PROVIDER || "").toLowerCase(),
+  smsAlsoWhenTelegram: process.env.SMS_ALSO_WHEN_TELEGRAM === "true", // send SMS even when Telegram worked
+  smsGatewayUrl: process.env.SMS_GATEWAY_URL || "https://api.sms-gate.app/3rdparty/v1/message",
+  smsGatewayUser: process.env.SMS_GATEWAY_USER || "",
+  smsGatewayPassword: process.env.SMS_GATEWAY_PASSWORD || "",
+  atUsername: process.env.AT_USERNAME || "",
+  atApiKey: process.env.AT_API_KEY || "",
+  atSenderId: process.env.AT_SENDER_ID || "",
+  twilioSid: process.env.TWILIO_ACCOUNT_SID || "",
+  twilioToken: process.env.TWILIO_AUTH_TOKEN || "",
+  twilioFrom: process.env.TWILIO_FROM || "",
+
   // JSON of a Firebase service account (one line) — enables real push notifications.
   firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT || "",
 

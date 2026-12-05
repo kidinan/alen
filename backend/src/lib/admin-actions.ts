@@ -96,3 +96,18 @@ export async function setAgencyStatus(form: FormData) {
   await audit(a.id, `agency.${status}`, id);
   revalidatePath("/admin/agencies");
 }
+
+/** Overview → "Send test SMS": checks the SMS provider setup without a real SOS. */
+export async function sendTestSms(form: FormData) {
+  const a = await admin();
+  const phone = String(form.get("phone") ?? "").trim();
+  const { sendSms, toE164 } = await import("./sms");
+  if (!toE164(phone)) redirect("/admin?sms=fail&err=" + encodeURIComponent("invalid phone number"));
+  const r = await sendSms(phone, "ALEN test message: SMS alerts are working. · የአለን የሙከራ መልዕክት።");
+  await q(
+    "insert into notification_log (channel, recipient, body, ok, error) values ($1,$2,$3,$4,$5)",
+    [r.ok ? "sms" : "sms_simulated", `sms:${phone}`, "ALEN test message", r.ok, r.ok ? null : `${r.provider}: ${r.error}`],
+  );
+  await audit(a.id, "sms_test", phone, { ok: r.ok, provider: r.provider });
+  redirect(r.ok ? "/admin?sms=ok" : "/admin?sms=fail&err=" + encodeURIComponent(`${r.provider}: ${r.error ?? ""}`.slice(0, 160)));
+}

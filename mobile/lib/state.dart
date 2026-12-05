@@ -8,12 +8,14 @@ class Contact {
   final String name;
   final String? phone;
   final bool telegramLinked;
+  final String? telegramName;
   final String? telegramLink;
   Contact.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         name = j['name'],
         phone = j['phone'],
         telegramLinked = j['telegramLinked'] == true,
+        telegramName = j['telegramName'],
         telegramLink = j['telegramLink'];
 }
 

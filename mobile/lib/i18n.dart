@@ -301,6 +301,12 @@ const Map<String, Map<String, String>> _s = {
   'helplines_title': {'en': 'Need help? Call free', 'am': 'እርዳታ ትፈልጊያለሽ? በነጻ ደውዪ', 'om': 'Gargaarsa barbaaddaa? Bilisaan bilbili'},
   'helpline_7711_desc': {'en': 'Free GBV helpline — talk to someone about violence, abuse or fear, and get referred to support.', 'am': 'ነጻ የጾታዊ ጥቃት የስልክ መስመር — ስለ ጥቃት፣ በደል ወይም ፍርሃት ለሰው ተናገሪ፣ ወደ ድጋፍ ትላኪያለሽ።', 'om': 'Sarara gargaarsa GBV bilisaa — waa\'ee miidhaa, dararaa ykn sodaa nama haasofsiisi, gara deeggarsaatti ergamta.'},
   'helpline_991_desc': {'en': 'Police — call when you or someone near you is in danger right now.', 'am': 'ፖሊስ — አንቺ ወይም በአጠገብሽ ያለ ሰው አሁን አደጋ ላይ ሲሆን ደውዪ።', 'om': 'Poolisii — yeroo ati ykn namni si bira jiru amma balaa keessa jiru bilbili.'},
+
+  // ── verified Telegram linking ──
+  'contact_linked_as': {'en': 'Linked Telegram account: {name}', 'am': 'የተገናኘው ቴሌግራም፦ {name}', 'om': 'Herrega Telegram walqabate: {name}'},
+  'contact_unlink': {'en': 'Not the right person? Unlink', 'am': 'ትክክለኛው ሰው አይደለም? አቋርጪ', 'om': 'Nama sirrii miti? Addaan kuti'},
+  'contact_link_safety_phone': {'en': 'Each link works once. They must confirm this phone number in Telegram, so a forwarded link is useless to anyone else.', 'am': 'እያንዳንዱ ሊንክ አንድ ጊዜ ብቻ ይሠራል። ይህን ስልክ ቁጥር በቴሌግራም ማረጋገጥ አለባቸው፤ ስለዚህ የተላለፈ ሊንክ ለሌላ ሰው አይጠቅምም።', 'om': "Liinkiin tokkoon tokkoon al tokko qofa hojjeta. Lakkoofsa bilbilaa kana Telegram irratti mirkaneessuu qabu; kanaaf liinkiin dabarfame nama biraaf hin fayyadu."},
+  'contact_link_safety_nophone': {'en': 'Each link works once. Add their phone number so Telegram can confirm it is really them.', 'am': 'እያንዳንዱ ሊንክ አንድ ጊዜ ብቻ ይሠራል። እውነት እነሱ መሆናቸውን ቴሌግራም እንዲያረጋግጥ ስልክ ቁጥራቸውን ጨምሪ።', 'om': "Liinkiin tokkoon tokkoon al tokko qofa hojjeta. Akka Telegram isaan ta'uu isaanii mirkaneessuuf lakkoofsa bilbilaa isaanii dabali."},
   // ── added with the last screens ──
   'saved': {'en': 'Saved', 'am': 'ተቀምጧል', 'om': "Olkaa'ameera"},
   'pins_not_set': {'en': 'Not set', 'am': 'አልተዘጋጀም', 'om': "Hin qindaa'amne"},

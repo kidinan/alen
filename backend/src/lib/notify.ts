@@ -1,11 +1,12 @@
 import { env } from "./env";
 import { q } from "./db";
+import { sendSms, smsEnabled } from "./sms";
 
 // Every message the platform sends goes through here and is written to notification_log, so the
 // admin "Outbox" page shows exactly what was sent (or would have been sent without keys).
 
 type LogEntry = {
-  channel: "push" | "telegram" | "sms_simulated" | "console";
+  channel: "push" | "telegram" | "sms" | "sms_simulated" | "console";
   recipient: string;
   title?: string;
   body: string;
@@ -77,7 +78,7 @@ export async function pushToUser(userId: string, msg: PushMessage): Promise<bool
 }
 
 // ── Telegram ─────────────────────────────────────────────────────────────────
-export async function telegramSend(chatId: number | string, text: string): Promise<boolean> {
+export async function telegramSend(chatId: number | string, text: string, replyMarkup?: Record<string, unknown>): Promise<boolean> {
   if (!env.telegramBotToken) {
     await log({ channel: "console", recipient: `telegram:${chatId}`, body: text, ok: true, error: "telegram not configured" });
     return false;
@@ -86,7 +87,7 @@ export async function telegramSend(chatId: number | string, text: string): Promi
     const res = await fetch(`https://api.telegram.org/bot${env.telegramBotToken}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: false }),
+      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: false, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
     });
     const ok = res.ok;
     await log({ channel: "telegram", recipient: `telegram:${chatId}`, body: text, ok, error: ok ? undefined : `HTTP ${res.status}` });
@@ -97,7 +98,10 @@ export async function telegramSend(chatId: number | string, text: string): Promi
   }
 }
 
-/** Alert all emergency contacts of a user. Telegram when linked, otherwise a simulated SMS. */
+/**
+ * Alert all emergency contacts of a user: Telegram when linked; SMS when Telegram is not linked or failed
+ * (or always, with SMS_ALSO_WHEN_TELEGRAM=true). Without an SMS provider the SMS is recorded as simulated.
+ */
 export async function alertContacts(userId: string, text: string): Promise<{ sent: number; total: number }> {
   const contacts = await q<{ id: string; name: string; phone: string | null; telegram_chat_id: string | null }>(
     "select id, name, phone, telegram_chat_id from emergency_contact where user_id = $1",
@@ -105,13 +109,21 @@ export async function alertContacts(userId: string, text: string): Promise<{ sen
   );
   let sent = 0;
   for (const c of contacts) {
-    if (c.telegram_chat_id && (await telegramSend(c.telegram_chat_id, text))) {
-      sent++;
-      continue;
+    const viaTelegram = !!c.telegram_chat_id && (await telegramSend(c.telegram_chat_id, text));
+    let viaSms = false;
+    if (c.phone && (!viaTelegram || env.smsAlsoWhenTelegram)) {
+      if (smsEnabled()) {
+        const r = await sendSms(c.phone, text);
+        await log({ channel: "sms", recipient: `sms:${c.phone}`, body: text, ok: r.ok, error: r.ok ? undefined : `${r.provider}: ${r.error}` });
+        viaSms = r.ok;
+      } else {
+        await log({ channel: "sms_simulated", recipient: `sms:${c.phone}`, body: text, ok: true, error: "no SMS provider configured" });
+        viaSms = true; // counted for the demo; the Outbox shows it was simulated
+      }
+    } else if (!viaTelegram && !c.phone) {
+      await log({ channel: "console", recipient: `contact:${c.name}`, body: text, ok: false, error: "no Telegram link and no phone number" });
     }
-    // SMS needs a paid gateway — simulated for the hackathon, but recorded so the demo can show it.
-    await log({ channel: "sms_simulated", recipient: c.phone ? `sms:${c.phone}` : `contact:${c.name}`, body: text, ok: true });
-    sent++;
+    if (viaTelegram || viaSms) sent++;
   }
   return { sent, total: contacts.length };
 }

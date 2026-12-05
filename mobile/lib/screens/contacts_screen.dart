@@ -56,6 +56,30 @@ class _ContactsBodyState extends State<ContactsBody> {
     }
   }
 
+  bool get _botAvailable => context.read<AppState>().meta['telegramBot'] != null;
+
+  /// A fresh link every time: the previous link stops working, so an old forwarded link is useless.
+  Future<void> _shareLink(Contact c) async {
+    try {
+      final res = await api.post('/api/contacts/${c.id}/link', {});
+      final link = res['telegramLink'] as String?;
+      if (link == null) return;
+      await SharePlus.instance.share(ShareParams(text: tr('contact_share_text', {'link': link})));
+      if (mounted) await context.read<AppState>().reloadContacts();
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> _unlink(Contact c) async {
+    try {
+      await api.delete('/api/contacts/${c.id}/link');
+      if (mounted) await context.read<AppState>().reloadContacts();
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
   Future<void> _remove(Contact c) async {
     try {
       await api.delete('/api/contacts/${c.id}');
@@ -93,15 +117,23 @@ class _ContactsBodyState extends State<ContactsBody> {
                 IconButton(icon: const Icon(Icons.delete_outline, color: AlenColors.muted), onPressed: () => _remove(c)),
               ]),
               const SizedBox(height: 6),
-              if (c.telegramLinked)
-                Text(tr('contact_telegram_linked'), style: const TextStyle(color: AlenColors.sage, fontWeight: FontWeight.w600))
-              else if (c.telegramLink != null)
+              if (c.telegramLinked) ...[
+                Text(tr('contact_telegram_linked'), style: const TextStyle(color: AlenColors.sage, fontWeight: FontWeight.w600)),
+                if (c.telegramName != null)
+                  Text(tr('contact_linked_as', {'name': c.telegramName}), style: const TextStyle(color: AlenColors.muted, fontSize: 12.5)),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(onPressed: () => _unlink(c), child: Text(tr('contact_unlink'))),
+                ),
+              ] else if (_botAvailable) ...[
                 TextButton.icon(
-                  onPressed: () => SharePlus.instance.share(ShareParams(text: tr('contact_share_text', {'link': c.telegramLink}))),
+                  onPressed: () => _shareLink(c),
                   icon: const Icon(Icons.send_outlined),
                   label: Text(tr('contact_telegram_share')),
-                )
-              else
+                ),
+                Text(c.phone != null ? tr('contact_link_safety_phone') : tr('contact_link_safety_nophone'),
+                    style: const TextStyle(color: AlenColors.muted, fontSize: 12)),
+              ] else
                 Text(tr('contact_sms_fallback'), style: const TextStyle(color: AlenColors.muted, fontSize: 12)),
             ]),
           ),

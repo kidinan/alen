@@ -36,6 +36,11 @@ create table if not exists emergency_contact (
   created_at       timestamptz not null default now()
 );
 create index if not exists emergency_contact_user_idx on emergency_contact (user_id);
+-- Telegram linking is verified (Dec 2026): a link works once, expires, and when the contact has a phone
+-- number the Telegram account must share that same number before it is linked (stops forwarded links).
+alter table emergency_contact add column if not exists link_expires_at timestamptz not null default now() + interval '14 days';
+alter table emergency_contact add column if not exists telegram_pending_chat_id bigint;
+alter table emergency_contact add column if not exists telegram_name text;
 
 -- ── Arrive Safe (trip check) ──────────────────────────────────────────────────
 create table if not exists trip (

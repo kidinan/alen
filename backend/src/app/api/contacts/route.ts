@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { randomBytes } from "node:crypto";
 import { q, q1 } from "@/lib/db";
 import { HttpError, body, handle, json, requireUser } from "@/lib/http";
-import { contactJson, type ContactRow as Row } from "@/lib/contacts";
+import { contactJson, newLinkCode, type ContactRow as Row } from "@/lib/contacts";
 
 export const GET = handle(async () => {
   const u = await requireUser();
@@ -22,7 +21,7 @@ export const POST = handle(async (req: Request) => {
   if (Number(count!.n) >= 5) throw new HttpError(400, "max_5_contacts");
   const row = await q1<Row>(
     "insert into emergency_contact (user_id, name, phone, link_code) values ($1,$2,$3,$4) returning *",
-    [u.id, b.name, b.phone ?? null, randomBytes(9).toString("base64url")],
+    [u.id, b.name, b.phone ?? null, newLinkCode()],
   );
   return json(contactJson(row!), 201);
 });

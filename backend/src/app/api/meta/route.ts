@@ -1,5 +1,6 @@
 import { json } from "@/lib/http";
 import { env } from "@/lib/env";
+import { smsEnabled } from "@/lib/sms";
 import { aiEnabled } from "@/lib/ai";
 import { DANGER_CATEGORIES, SAFE_CATEGORIES } from "@/lib/places";
 import { VEHICLE_TYPES } from "@/lib/trips";
@@ -18,7 +19,7 @@ export async function GET() {
     zoneMinReporters: env.zoneMinReporters,
     tripPromptIntervalSec: env.tripPromptIntervalSec,
     tripMaxPrompts: env.tripMaxPrompts,
-    features: { ai: aiEnabled(), routing: !!env.orsApiKey, telegram: !!env.telegramBotToken, push: !!env.firebaseServiceAccount },
+    features: { ai: aiEnabled(), routing: !!env.orsApiKey, telegram: !!env.telegramBotToken, push: !!env.firebaseServiceAccount, sms: smsEnabled() },
     telegramBot: env.telegramBotUsername || null,
   });
 }

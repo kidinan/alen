@@ -204,6 +204,26 @@ export const FLAG_TEXT: Record<string, { en: string; am: string; om: string }> =
     am: "ደመወዙ ለዚህ ዓይነት ሥራ ከተለመደው እጅግ ከፍ ያለ ነው።",
     om: "Mindaan hojii akkasii kanaaf idilee ol baay'ee dha.",
   },
+  irregular_route: {
+    en: "Talks about travelling by land or sea, through other countries, or 'without waiting for papers'. These routes are where many women are trafficked or hurt.",
+    am: "በየብስ ወይም በባሕር፣ በሌሎች አገሮች በኩል ወይም 'ወረቀት ሳትጠብቂ' ስለመሄድ ይናገራል። ብዙ ሴቶች የሚዘዋወሩት ወይም የሚጎዱት በእነዚህ መንገዶች ነው።",
+    om: "Lafaan ykn galaanaan, biyyoota biroo keessa ykn 'waraqaa osoo hin eegin' deemuu dubbata. Karaawwan kanneen irratti dubartoonni hedduun daldalamu ykn miidhamu.",
+  },
+  wrong_visa: {
+    en: "Offers a tourist or visit visa for a job. Working on the wrong visa leaves you without protection abroad.",
+    am: "ለሥራ የቱሪስት ወይም የጉብኝት ቪዛ ያቀርባል። በተሳሳተ ቪዛ መሥራት በውጭ አገር ያለ ጥበቃ ያስቀርሻል።",
+    om: "Hojiif viizaa turistii ykn daawwannaa dhiyeessa. Viizaa dogoggoraan hojjechuun biyya alaatti eegumsa malee si hambisa.",
+  },
+  private_meeting: {
+    en: "Asks you to meet alone at a hotel, private house or at night for the 'interview'. Real employers meet in an office.",
+    am: "ለ'ቃለ መጠይቅ' ብቻሽን በሆቴል፣ በግል ቤት ወይም በሌሊት እንድትገናኚ ይጠይቃል። እውነተኛ አሠሪዎች በቢሮ ይገናኛሉ።",
+    om: "'Af-gaaffiif' kophaa hoteela, mana dhuunfaa ykn halkan akka walitti dhuftu gaafata. Hojjechiisoonni dhugaa waajjira keessatti wal argu.",
+  },
+  other: {
+    en: "Another warning sign — read the quoted words carefully and ask someone you trust.",
+    am: "ሌላ የማስጠንቀቂያ ምልክት — የተጠቀሱትን ቃላት በጥንቃቄ አንብቢና የምታምኝውን ሰው ጠይቂ።",
+    om: "Mallattoo akeekkachiisaa biraa — jechoota caqafaman of eeggannoon dubbisii nama amantu gaafadhu.",
+  },
   agency_not_licensed: {
     en: "The agency named is not on our licensed list (or its licence is suspended).",
     am: "የተጠቀሰው ኤጀንሲ በፈቃድ ዝርዝራችን ውስጥ የለም (ወይም ፈቃዱ ታግዷል)።",
