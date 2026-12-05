@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# downloadable app builds (made by tool/publish_apk.sh; uploaded by `vercel --prod`, not committed)
+/public/*.apk
+/public/download.json

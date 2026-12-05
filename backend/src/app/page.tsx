@@ -13,7 +13,8 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-gradient-to-b from-lavender via-cream to-cream">
       <section className="mx-auto max-w-5xl px-5 pb-10 pt-16 text-center">
-        <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-3xl bg-plum text-4xl font-bold text-white shadow-lg">አ</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/alen-logo.png" alt="" width={96} height={96} className="mx-auto mb-5 rounded-3xl shadow-lg" />
         <h1 className="text-4xl font-bold text-plum-dark sm:text-5xl">ALEN · አለን</h1>
         <p className="mt-2 text-lg text-plum-soft">“We are here.” · “Nuti jirra.”</p>
         <p className="mx-auto mt-4 max-w-2xl text-muted">
@@ -22,6 +23,7 @@ export default function Home() {
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <a href="tel:7711" className="btn-primary">GBV helpline 7711</a>
           <a href="tel:991" className="btn-danger">Police 991</a>
+          <Link href="/download" className="btn-primary">Download the app</Link>
           <Link href="/admin" className="btn-ghost">Admin</Link>
         </div>
       </section>

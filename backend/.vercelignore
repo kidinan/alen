@@ -1,0 +1,10 @@
+# What `npx vercel --prod` must NOT upload. (Written out explicitly so the downloadable APKs in public/ —
+# which are kept out of git — are still uploaded, while secrets and build output never are.)
+.env*
+!.env.example
+node_modules
+.next
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+coverage

@@ -26,7 +26,7 @@ export default function AdminLogin() {
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4">
         <div className="text-center">
           {/* eslint-disable-next-line @next/next/no-img-element -- tiny static SVG */}
-          <img src="/alen-logo.svg" alt="ALEN" className="mx-auto mb-2 h-14 w-14 rounded-2xl" />
+          <img src="/alen-logo.png" alt="ALEN" className="mx-auto mb-2 h-14 w-14 rounded-2xl" />
           <h1 className="text-xl font-bold text-plum-dark">ALEN admin</h1>
           <p className="text-sm text-muted">አለን · Review stories, guardians and safety data</p>
         </div>
