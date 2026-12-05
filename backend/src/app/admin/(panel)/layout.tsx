@@ -25,7 +25,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     <div className="min-h-screen md:flex">
       <aside className="bg-plum-dark text-white md:min-h-screen md:w-60 md:shrink-0">
         <div className="flex items-center gap-3 px-5 py-5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-coral text-lg font-bold">አ</div>
+          {/* eslint-disable-next-line @next/next/no-img-element -- tiny static SVG */}
+          <img src="/alen-logo.svg" alt="" className="h-10 w-10 rounded-xl" />
           <div>
             <div className="font-bold leading-tight">ALEN</div>
             <div className="text-xs text-lavender-deep">admin · አለን</div>

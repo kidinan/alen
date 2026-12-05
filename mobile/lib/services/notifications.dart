@@ -27,9 +27,12 @@ class Notifications {
     enableVibration: true,
     // On the lock screen show only "ALEN" — someone glancing at her phone must not read "SOS" or "did you arrive?".
     visibility: NotificationVisibility.private,
+    icon: '@drawable/ic_stat_alen', // white silhouette: a colour icon shows as a grey square in the status bar
+    color: Color(0xFF7A2156),
   );
   static const _default = AndroidNotificationDetails('alen_default', 'ALEN',
-      importance: Importance.defaultImportance, visibility: NotificationVisibility.private);
+      importance: Importance.defaultImportance, visibility: NotificationVisibility.private,
+      icon: '@drawable/ic_stat_alen', color: Color(0xFF7A2156));
 
   static Future<void> init() async {
     await loadHistory();
@@ -38,7 +41,7 @@ class Notifications {
       tz.setLocalLocation(tz.getLocation('Africa/Addis_Ababa'));
     } catch (_) {}
     await _plugin.initialize(
-      settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+      settings: const InitializationSettings(android: AndroidInitializationSettings('@drawable/ic_stat_alen')),
       onDidReceiveNotificationResponse: (r) => taps.add(r.payload ?? ''),
     );
     final launch = await _plugin.getNotificationAppLaunchDetails();

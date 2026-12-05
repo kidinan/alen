@@ -140,12 +140,9 @@ class _Logo extends StatelessWidget {
   const _Logo();
   @override
   Widget build(BuildContext context) => Column(children: [
-        Container(
-          width: 88,
-          height: 88,
-          decoration: BoxDecoration(color: AlenColors.plum, borderRadius: BorderRadius.circular(28)),
-          alignment: Alignment.center,
-          child: const Text('አ', style: TextStyle(fontSize: 44, color: Colors.white, fontWeight: FontWeight.w700)),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Image.asset('assets/brand/alen_mark.png', width: 96, height: 96),
         ),
         const SizedBox(height: 12),
         Text(tr('app_name'), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AlenColors.plumDark)),
