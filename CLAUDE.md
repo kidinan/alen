@@ -42,7 +42,7 @@ All features in **Amharic, English, Afaan Oromo** (translations need native-spea
 - **Backend + admin website:** Next.js (TypeScript) in `backend/`, deploy on **Vercel**. Admin pages under `/admin`.
 - **Auth:** Better Auth (email+password for admins, anonymous for app users, bearer plugin for Flutter, admin plugin roles).
 - **DB/storage:** Postgres + PostGIS (local Docker `alen-db` on 127.0.0.1:25432 user/pass/db `alen`; Supabase in prod).
-- **AI:** Gemini (`GEMINI_MODEL`, default gemini-2.5-flash). ⚠️ Free tier may train on inputs → use paid tier for stories
+- **AI:** Gemini (`GEMINI_MODEL`, default gemini-3.5-flash-lite; tries 3.5-flash, flash-lite-latest, flash-latest; gemini-2.5-flash is retired for new keys). ⚠️ Free tier may train on inputs → use paid tier for stories
   or strip personal details. Everything must work without keys (rules-only AI, notifications logged to `notification_log`).
 - **Push:** Firebase Cloud Messaging. **Contacts:** Telegram bot (free); SMS simulated.
 - **Timers:** `/api/cron/tick` every minute (Supabase pg_cron+pg_net or cron-job.org; Vercel Hobby cron is daily only).

@@ -113,7 +113,7 @@ Story queue (crisis first), Guardian approval/suspension, map-note review, agenc
 | Story enrichment | published story | warning signs + what helped ×3, translations ×3 | published without them |
 | Map note check | short note | allow / redact / reject | stored as pending for admin |
 
-Model: `gemini-2.5-flash` (configurable), automatic fallback to `gemini-flash-latest`, timeouts, never throws to the user.
+Model: `gemini-3.5-flash-lite` (configurable), automatic fallback through newer Flash models, timeouts, never throws to the user.
 **Free-tier data terms** allow Google to use inputs; acceptable because we send only public ad text and anonymous, already-redacted text — never contacts, locations or account data. Production: paid tier or another provider behind the same interface.
 
 ---

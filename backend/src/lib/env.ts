@@ -13,7 +13,7 @@ export const env = {
   appUrl: process.env.APP_URL || "http://localhost:3100",
 
   geminiApiKey: process.env.GEMINI_API_KEY || "",
-  geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
 
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
   telegramBotUsername: process.env.TELEGRAM_BOT_USERNAME || "",

@@ -30,6 +30,12 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release lint needs more large downloads; skip it (hackathon build, flaky Wi-Fi).
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

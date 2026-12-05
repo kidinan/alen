@@ -15,7 +15,10 @@ export function aiEnabled() {
   return !!env.geminiApiKey;
 }
 
-export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-flash-latest"];
+let workingModel: string | null = null;
+
+export type Part ={ text: string } | { inlineData: { mimeType: string; data: string } };
 
 export async function geminiJson<T>(opts: {
   system: string;
@@ -25,7 +28,11 @@ export async function geminiJson<T>(opts: {
 }): Promise<T | null> {
   const ai = gemini();
   if (!ai) return null;
-  const models = [env.geminiModel, "gemini-flash-latest"].filter((m, i, a) => a.indexOf(m) === i);
+  // Google retires model names for new keys (gemini-2.5-flash was, in late 2026); try current ones in
+  // order and remember the first that answers, so later requests don't repeat the 404s.
+  const models = [workingModel, env.geminiModel, ...FALLBACK_MODELS].filter(
+    (m, i, a): m is string => !!m && a.indexOf(m) === i,
+  );
   for (const model of models) {
     try {
       const call = ai.models.generateContent({
@@ -41,6 +48,7 @@ export async function geminiJson<T>(opts: {
         call,
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error("AI timeout")), opts.timeoutMs ?? 25_000)),
       ]);
+      workingModel = model;
       const text = res.text;
       if (!text) return null;
       return JSON.parse(text) as T;

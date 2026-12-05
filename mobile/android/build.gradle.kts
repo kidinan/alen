@@ -1,5 +1,10 @@
 allprojects {
     repositories {
+        // Two big lint jars (~90 MB) pre-downloaded with a resumable curl into ~/.m2 (slow/flaky Wi-Fi);
+        // only this group is looked up there, everything else still comes from google()/mavenCentral().
+        mavenLocal {
+            content { includeGroup("com.android.tools.external.com-intellij") }
+        }
         google()
         mavenCentral()
     }

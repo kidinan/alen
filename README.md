@@ -67,7 +67,7 @@ Restart `npm run dev` after editing. The admin Overview page shows which integra
 | Key | Where to get it | What it enables |
 |---|---|---|
 | `GEMINI_API_KEY` | https://aistudio.google.com/apikey | AI scam check (incl. screenshots), story moderation + translation, map-note check |
-| `GEMINI_MODEL` (optional) | default `gemini-2.5-flash` | falls back to `gemini-flash-latest` automatically |
+| `GEMINI_MODEL` (optional) | default `gemini-3.5-flash-lite` | falls back to other current Flash models automatically |
 | `TELEGRAM_BOT_TOKEN` | Telegram → @BotFather → `/newbot` | real alerts to emergency contacts |
 | `TELEGRAM_BOT_USERNAME` | the bot's username without `@` | the "share Telegram link" button for contacts |
 | `ORS_API_KEY` | https://openrouteservice.org/dev/#/signup | safe route on the map |
